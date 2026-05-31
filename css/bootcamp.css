@@ -1,0 +1,275 @@
+/* ============================================================
+   WashU REU AI Bootcamp — modern reveal.js theme
+   Built on reveal.js 4.x. Replaces serif.css.
+   Fonts: Space Grotesk (display) + Inter (body) + JetBrains Mono.
+   ============================================================ */
+
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap');
+
+:root {
+  /* palette */
+  --bg:        #fbfcff;
+  --bg-soft:   #eef1fb;
+  --ink:       #1b2238;
+  --ink-soft:  #515a77;
+  --ink-faint: #8b93ad;
+  --line:      #dfe3f2;
+
+  --accent:    #5b54e6;   /* indigo  */
+  --accent-2:  #0fb8a6;   /* teal    */
+  --accent-3:  #f0883e;   /* amber/orange */
+  --pink:      #e4509a;
+
+  --good:      #1f9d6b;
+  --warn:      #d98a17;
+  --bad:       #d8475a;
+
+  /* reveal theme variables */
+  --r-background-color: var(--bg);
+  --r-main-font: 'Inter', system-ui, -apple-system, sans-serif;
+  --r-main-font-size: 30px;
+  --r-main-color: var(--ink);
+  --r-heading-font: 'Space Grotesk', 'Inter', sans-serif;
+  --r-heading-color: var(--ink);
+  --r-heading-font-weight: 700;
+  --r-heading-text-transform: none;
+  --r-heading-text-shadow: none;
+  --r-heading1-text-shadow: none;
+  --r-link-color: var(--accent);
+  --r-link-color-hover: var(--accent-2);
+  --r-selection-background-color: rgba(91, 84, 230, 0.25);
+  --r-code-font: 'JetBrains Mono', monospace;
+}
+
+/* ---- canvas ---- */
+.reveal {
+  font-family: var(--r-main-font);
+  font-size: var(--r-main-font-size);
+  color: var(--ink);
+  font-weight: 400;
+  letter-spacing: -0.005em;
+}
+.reveal-viewport {
+  background: var(--bg);
+  background-image:
+    radial-gradient(1200px 800px at 85% -10%, rgba(91,84,230,0.06), transparent 60%),
+    radial-gradient(1000px 700px at -10% 110%, rgba(15,184,166,0.06), transparent 55%);
+}
+
+/* ---- headings ---- */
+.reveal h1, .reveal h2, .reveal h3, .reveal h4 {
+  font-family: var(--r-heading-font);
+  color: var(--ink);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.02em;
+  margin: 0 0 0.5em 0;
+  text-transform: none;
+}
+.reveal h1 { font-size: 2.5em; }
+.reveal h2 {
+  font-size: 1.7em;
+  position: relative;
+  display: inline-block;
+  padding-bottom: 0.18em;
+}
+/* accent underline on section titles */
+.reveal h2::after {
+  content: "";
+  position: absolute;
+  left: 0; bottom: 0;
+  height: 4px; width: 2.4em;
+  border-radius: 4px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2));
+}
+.reveal h2.plain::after { display: none; }
+.reveal h3 { font-size: 1.25em; color: var(--accent); }
+
+/* ---- text ---- */
+.reveal p { text-align: left; line-height: 1.4; margin: 0.5em 0; }
+.reveal .center p, .reveal p.center { text-align: center; }
+.reveal ul, .reveal ol { display: block; text-align: left; margin: 0.4em 0 0.4em 1.1em; }
+.reveal li { line-height: 1.35; margin: 0.32em 0; }
+.reveal li::marker { color: var(--accent); }
+.reveal strong, .reveal b { color: var(--accent); font-weight: 700; }
+.reveal em { color: var(--ink); }
+.reveal a { text-decoration: none; border-bottom: 1px solid rgba(91,84,230,.35); }
+
+.muted   { color: var(--ink-soft) !important; }
+.faint   { color: var(--ink-faint) !important; }
+.small   { font-size: 0.78em; }
+.tiny    { font-size: 0.62em; }
+.big     { font-size: 1.25em; }
+.tc      { text-align: center !important; }
+.accent  { color: var(--accent) !important; }
+.accent2 { color: var(--accent-2) !important; }
+.amber   { color: var(--accent-3) !important; }
+.nowrap  { white-space: nowrap; }
+
+/* ---- code ---- */
+.reveal pre {
+  width: 92%;
+  margin: 0.6em auto;
+  font-size: 0.5em;
+  box-shadow: 0 8px 30px rgba(27,34,56,0.10);
+  border-radius: 12px;
+  border: 1px solid var(--line);
+}
+.reveal pre code {
+  font-family: var(--r-code-font);
+  border-radius: 12px;
+  padding: 1em 1.2em;
+  line-height: 1.45;
+  max-height: 70vh;
+}
+.reveal code { font-family: var(--r-code-font); }
+.reveal p code, .reveal li code {
+  background: var(--bg-soft);
+  color: var(--accent);
+  padding: 0.08em 0.35em;
+  border-radius: 6px;
+  font-size: 0.88em;
+}
+
+/* ---- slide number / progress ---- */
+.reveal .slide-number {
+  font-family: var(--r-code-font);
+  background: transparent;
+  color: var(--ink-faint);
+  font-size: 14px;
+  right: 14px; bottom: 10px;
+}
+.reveal .progress { color: var(--accent); height: 4px; }
+
+/* =========================================================
+   Reusable layout components
+   ========================================================= */
+
+/* two / three column flex */
+.cols { display: flex; gap: 1.1em; align-items: center; justify-content: center; }
+.cols.top { align-items: flex-start; }
+.col { flex: 1; min-width: 0; }
+.col-2 { flex: 2; }
+.col-3 { flex: 3; }
+
+/* card grid */
+.grid { display: grid; gap: 0.8em; }
+.grid-2 { grid-template-columns: 1fr 1fr; }
+.grid-3 { grid-template-columns: 1fr 1fr 1fr; }
+
+.card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 0.7em 0.9em;
+  box-shadow: 0 4px 18px rgba(27,34,56,0.05);
+  text-align: left;
+}
+.card h3 { font-size: 0.95em; margin-bottom: 0.25em; }
+.card p  { font-size: 0.8em; margin: 0.2em 0; color: var(--ink-soft); }
+
+/* callout boxes */
+.box {
+  text-align: left;
+  border-radius: 12px;
+  padding: 0.6em 0.9em;
+  margin: 0.5em auto;
+  width: 90%;
+  border: 1px solid var(--line);
+  background: #fff;
+}
+.box .lbl {
+  font-family: var(--r-heading-font);
+  font-weight: 700; font-size: 0.62em; letter-spacing: 0.12em;
+  text-transform: uppercase; display: block; margin-bottom: 0.25em;
+}
+.box.key  { border-left: 5px solid var(--accent);   background: rgba(91,84,230,0.06);  }
+.box.key  .lbl { color: var(--accent); }
+.box.def  { border-left: 5px solid var(--accent-2); background: rgba(15,184,166,0.06); }
+.box.def  .lbl { color: var(--accent-2); }
+.box.warn { border-left: 5px solid var(--warn);     background: rgba(217,138,23,0.08); }
+.box.warn .lbl { color: var(--warn); }
+.box.note { border-left: 5px solid var(--ink-faint);background: var(--bg-soft); }
+.box.note .lbl { color: var(--ink-soft); }
+.box p { margin: 0.15em 0; }
+
+/* pill / badge */
+.pill {
+  display: inline-block;
+  font-family: var(--r-heading-font);
+  font-weight: 600; font-size: 0.5em; letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 0.35em 0.8em; border-radius: 999px;
+  background: var(--accent); color: #fff; vertical-align: middle;
+}
+.pill.teal { background: var(--accent-2); color: #fff !important; }
+.pill.amber{ background: var(--accent-3); color: #fff !important; }
+.pill.ghost{ background: transparent; color: var(--accent); border: 1.5px solid var(--accent); }
+
+/* equation emphasis */
+.eqbox {
+  display: inline-block;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 0.2em 0.9em;
+  margin: 0.3em auto;
+  box-shadow: 0 4px 18px rgba(27,34,56,0.05);
+}
+
+/* figure caption */
+.cap { font-size: 0.62em; color: var(--ink-faint); text-align: center; margin-top: 0.2em; }
+
+svg { max-width: 100%; height: auto; }
+.reveal img { border: none; box-shadow: none; background: transparent; }
+
+/* =========================================================
+   Title slide + section dividers
+   ========================================================= */
+.title-slide { text-align: center !important; }
+.title-slide .kicker {
+  font-family: var(--r-heading-font);
+  font-weight: 600; letter-spacing: 0.22em; text-transform: uppercase;
+  font-size: 0.5em; color: var(--accent);
+  text-align: center; margin-bottom: 0.4em;
+}
+.title-slide h1 {
+  font-size: 2.7em; line-height: 1.05;
+  background: linear-gradient(100deg, var(--ink) 30%, var(--accent) 75%, var(--accent-2));
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent;
+  margin-bottom: 0.35em;
+}
+.title-slide .byline p { text-align: center; margin: 0.1em 0; color: var(--ink-soft); font-size: 0.8em; }
+.title-slide .byline .name { color: var(--ink); font-weight: 600; font-size: 1.05em; }
+.title-rule { height: 5px; width: 6em; margin: 0.8em auto; border-radius: 5px;
+  background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+
+.divider { text-align: center !important; }
+.divider .num {
+  font-family: var(--r-heading-font); font-weight: 700;
+  font-size: 1.1em; color: var(--accent);
+  letter-spacing: 0.2em; text-transform: uppercase; margin-bottom: 0.2em;
+}
+.divider h1 { font-size: 2.4em; }
+.divider h2 { font-size: 2.4em; }
+.divider h2::after { left: 50%; transform: translateX(-50%); }
+
+/* =========================================================
+   Footer bar
+   ========================================================= */
+.footer {
+  position: fixed; bottom: 12px; left: 18px;
+  font-family: var(--r-heading-font);
+  font-size: 13px; font-weight: 600; letter-spacing: 0.04em;
+  color: var(--ink-faint); z-index: 30;
+}
+.footer b { color: var(--accent); font-weight: 700; }
+.print-pdf .footer { position: absolute; }
+
+/* hide footer on the very first (title) slide via reveal's data index is not trivial;
+   keep it always-on — it reads as a running header, which is fine. */
+
+/* fragment that highlights instead of fades */
+.reveal .fragment.hl { opacity: 1; visibility: inherit; }
+.reveal .fragment.hl.visible { color: var(--accent); }

@@ -1,0 +1,9 @@
+# Dependencies (reveal.js assets are vendored under dist/ and plugin/)
+node_modules/
+
+# OS / editor cruft
+.DS_Store
+Thumbs.db
+
+# Syncthing / backup conflict copies
+*.sync-conflict-*

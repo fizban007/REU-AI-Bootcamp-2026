@@ -1,0 +1,17 @@
+{
+  "name": "reu-ai-bootcamp-2026",
+  "version": "1.0.0",
+  "description": "WashU REU AI Training Bootcamp — lecture slides (reveal.js)",
+  "main": "index.js",
+  "scripts": {
+    "deploy": "gh-pages -d ."
+  },
+  "author": "Alex Chen",
+  "license": "ISC",
+  "dependencies": {
+    "reveal.js": "^4.5.0"
+  },
+  "devDependencies": {
+    "gh-pages": "^6.0.0"
+  }
+}

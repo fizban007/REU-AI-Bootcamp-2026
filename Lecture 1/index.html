@@ -1,0 +1,735 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Bootcamp · Lecture 1 — Foundations &amp; the Statistics of Learning</title>
+    <link rel="stylesheet" href="../dist/reset.css">
+    <link rel="stylesheet" href="../dist/reveal.css">
+    <link rel="stylesheet" href="../css/bootcamp.css" id="theme">
+    <link rel="stylesheet" href="../plugin/highlight/monokai.css" id="highlight-theme">
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+
+        <!-- ===================== TITLE ===================== -->
+        <section class="title-slide" data-state="notitlefooter">
+          <div class="kicker">WashU REU AI Bootcamp &middot; June 2026</div>
+          <h1>Foundations &amp; the Statistics of Machine Learning</h1>
+          <div class="title-rule"></div>
+          <div class="byline">
+            <p class="name">Alex Chen</p>
+            <p>Department of Physics &middot; Washington University in St. Louis</p>
+            <p class="faint">Lecture 1</p>
+          </div>
+          <aside class="notes">
+            Welcome. This lecture is the conceptual + statistical bedrock of the bootcamp: what
+            "learning from data" even means, and the core ideas (generalization, bias–variance)
+            that every later method rests on. Assume calculus and linear algebra, no prior ML.
+            Keep it self-contained — students may see other speakers before the rest of my lectures.
+          </aside>
+        </section>
+
+        <!-- ===================== ROADMAP ===================== -->
+        <section>
+          <h2>Today&rsquo;s roadmap</h2>
+          <div class="grid grid-2" style="margin-top:.4em">
+            <div class="card"><h3><span class="accent">What is learning?</span></h3>
+              <p>What &ldquo;machine learning&rdquo; means, and the anatomy shared by every method.</p></div>
+            <div class="card"><h3><span class="accent">Supervised learning</span></h3>
+              <p>Regression &amp; classification — fitting a function to labeled data.</p></div>
+            <div class="card"><h3><span class="accent">Generalization</span></h3>
+              <p>Overfitting, the bias&ndash;variance tradeoff, and regularization.</p></div>
+            <div class="card"><h3><span class="accent-2">Unsupervised learning</span></h3>
+              <p>Finding structure with no labels: clustering and PCA.</p></div>
+          </div>
+          <aside class="notes">Orient the students for the hour. The recurring anchor to stress throughout: every
+          method is the same three ingredients — a model, a loss, and an optimizer — at different scales.</aside>
+        </section>
+
+        <!-- ===================== WHAT IS AI ===================== -->
+        <section>
+          <h2>AI, machine learning, deep learning</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 420 300" width="100%" aria-label="Nested AI ML DL diagram">
+                <rect x="10" y="10" width="400" height="280" rx="18" fill="rgba(91,84,230,0.07)" stroke="#5b54e6" stroke-width="2"/>
+                <rect x="55" y="70" width="310" height="205" rx="16" fill="rgba(15,184,166,0.10)" stroke="#0fb8a6" stroke-width="2"/>
+                <rect x="110" y="135" width="200" height="125" rx="14" fill="rgba(240,136,62,0.14)" stroke="#f0883e" stroke-width="2"/>
+                <text x="210" y="40" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="20" fill="#5b54e6">Artificial Intelligence</text>
+                <text x="210" y="103" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="18" fill="#0a8d80">Machine Learning</text>
+                <text x="210" y="190" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="16" fill="#c96a25">Deep</text>
+                <text x="210" y="212" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="16" fill="#c96a25">Learning</text>
+              </svg>
+            </div>
+            <div class="col" style="font-size:.82em">
+              <p><strong>AI</strong>: any technique making machines act &ldquo;intelligently&rdquo; — includes hand-written rules.</p>
+              <p class="fragment"><strong>Machine learning</strong>: don&rsquo;t program the rules — <em>learn</em> them from data.</p>
+              <p class="fragment"><strong>Deep learning</strong>: ML with many-layered neural networks that learn their own features.</p>
+              <p class="fragment muted small">This bootcamp lives mostly in the inner two circles.</p>
+            </div>
+          </div>
+          <aside class="notes">Key distinction: classical AI (chess engines, expert systems) encodes human
+          knowledge as explicit rules. ML flips it — show examples, let the machine infer the rule.
+          Deep learning is the subset that also learns the <em>representation</em>, which is why it scaled.</aside>
+        </section>
+
+        <!-- ===================== PROGRAM VS LEARN ===================== -->
+        <section>
+          <h2>The shift in paradigm</h2>
+          <div class="cols top">
+            <div class="col box note">
+              <span class="lbl">Classical programming</span>
+              <p class="tc big">rules + data &rarr; answers</p>
+              <p class="small muted">A human writes the logic. Great when the rule is known
+                (compute an orbit, sort a list).</p>
+            </div>
+            <div class="col box key">
+              <span class="lbl">Machine learning</span>
+              <p class="tc big">data + answers &rarr; rules</p>
+              <p class="small muted">The machine searches for a rule that reproduces the
+                examples — and, we hope, generalizes to new ones.</p>
+            </div>
+          </div>
+          <p class="fragment tc" style="margin-top:.5em">Use ML when the rule is <em>unknown or too complex to write down</em>:
+            recognizing a cat, translating French, predicting protein folds.</p>
+          <aside class="notes">This reframing (due to Pedro Domingos / many others) is the single most
+          useful mental model. Physicists are used to "rules + data → answers." ML is the inverse problem:
+          infer the rule. Ask: when would you NOT use ML? When you already know the physics.</aside>
+        </section>
+
+        <!-- ===================== WHY NOW ===================== -->
+        <section>
+          <h2>Why now?</h2>
+          <div class="grid grid-3" style="margin-top:.5em">
+            <div class="card"><h3 class="accent">Data</h3><p>The internet, sensors, and digitization created oceans of labeled and unlabeled examples.</p></div>
+            <div class="card"><h3 class="accent">Compute</h3><p>GPUs do the dense linear algebra of learning thousands of times faster than CPUs.</p></div>
+            <div class="card"><h3 class="accent">Algorithms</h3><p>Backprop, ReLU, attention, better optimizers &mdash; ideas that made deep models trainable.</p></div>
+          </div>
+          <p class="fragment tc muted" style="margin-top:.6em">The math behind much of this is decades old.
+            What changed is <em>scale</em> — the recurring theme of modern AI.</p>
+          <aside class="notes">Many core ideas (perceptron 1958, backprop 1986, LSTMs 1997) predate the boom.
+          The 2012 AlexNet moment = big data (ImageNet) + GPUs + deep nets. Emphasize scale as the
+          recurring character in this story.</aside>
+        </section>
+
+        <!-- ===================== FORMAL SETUP ===================== -->
+        <section>
+          <h2>The learning problem, formally</h2>
+          <p>We are given a <strong>dataset</strong> of examples</p>
+          <p class="tc"><span class="eqbox">$\mathcal{D} = \{(\mathbf{x}_i,\, y_i)\}_{i=1}^{N}$</span></p>
+          <div class="cols small" style="margin:.2em 0">
+            <div class="col box def"><span class="lbl">Features / inputs</span>
+              <p>$\mathbf{x}_i \in \mathbb{R}^d$ — the measured quantities (pixels, gene levels, words&hellip;).</p></div>
+            <div class="col box def"><span class="lbl">Target / label</span>
+              <p>$y_i$ — what we want to predict (a number, a class, &hellip;).</p></div>
+          </div>
+          <p class="fragment">We pick a <strong>model</strong> $f_\theta$ with parameters $\theta$ and search for the $\theta$ that makes
+            $\;\hat{y} = f_\theta(\mathbf{x})\;$ a good prediction.</p>
+          <p class="fragment tc"><span class="eqbox">$\displaystyle \theta^\star = \operatorname*{arg\,min}_{\theta}\; \frac{1}{N}\sum_{i=1}^{N} \mathcal{L}\big(f_\theta(\mathbf{x}_i),\, y_i\big)$</span></p>
+          <aside class="notes">Write this triple on the board and keep it: (1) model family f_θ, (2) loss L
+          measuring "wrongness", (3) optimizer that minimizes average loss. Everything else this week is
+          a choice of one of these three. The average loss is the "empirical risk."</aside>
+        </section>
+
+        <!-- ===================== THE RECIPE ===================== -->
+        <section class="divider">
+          <div class="num">The recipe</div>
+          <p class="tc big" style="margin-top:.3em">
+            <span class="pill">model $f_\theta$</span>&nbsp;
+            <span class="pill teal">loss $\mathcal{L}$</span>&nbsp;
+            <span class="pill amber">optimizer</span>
+          </p>
+          <p class="tc muted">Memorize these three. We will instantiate them over and over.</p>
+          <aside class="notes">A deliberate "anchor" slide. Pause here.</aside>
+        </section>
+
+        <!-- ===================== TWO FAMILIES ===================== -->
+        <section>
+          <h2>Two big families of machine learning</h2>
+          <div class="cols top">
+            <div class="col box key"><span class="lbl">Supervised</span>
+              <p>Data comes <em>with</em> answers: $(\mathbf{x}_i, y_i)$.</p>
+              <p class="small muted">Learn the mapping $\mathbf{x}\to y$. → regression, classification.</p></div>
+            <div class="col box def"><span class="lbl">Unsupervised</span>
+              <p>Only inputs $\mathbf{x}_i$, <em>no</em> labels.</p>
+              <p class="small muted">Find structure: clusters, low-dim directions, density. → PCA, k-means.</p></div>
+          </div>
+          <div class="fragment box note"><span class="lbl">A third: reinforcement learning</span>
+            <p class="small">An agent takes actions and learns from <em>rewards</em>, not from labeled examples.
+              It powers game-playing agents and the fine-tuning of modern chatbots.</p></div>
+          <aside class="notes">Supervised dominates practical ML and most of today. Unsupervised = the back
+          half of today (PCA, clustering). A fourth mode, self-supervised learning (predict part of the
+          data from the rest), is how modern large language models are trained.</aside>
+        </section>
+
+        <!-- ===================== SUPERVISED: REG VS CLASS ===================== -->
+        <section>
+          <h2>Supervised: two flavors</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 300 220" width="100%" aria-label="Regression scatter with line">
+                <line x1="40" y1="185" x2="285" y2="185" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="40" y1="185" x2="40" y2="20" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="48" y1="172" x2="278" y2="48" stroke="#5b54e6" stroke-width="3"/>
+                <g fill="#1b2238">
+                  <circle cx="60" cy="160" r="4"/><circle cx="95" cy="150" r="4"/><circle cx="120" cy="120" r="4"/>
+                  <circle cx="150" cy="118" r="4"/><circle cx="185" cy="95" r="4"/><circle cx="210" cy="80" r="4"/>
+                  <circle cx="240" cy="70" r="4"/><circle cx="265" cy="52" r="4"/><circle cx="80" cy="158" r="4"/>
+                </g>
+                <text x="160" y="212" text-anchor="middle" font-size="13" fill="#515a77">Regression: predict a number</text>
+              </svg>
+            </div>
+            <div class="col">
+              <svg viewBox="0 0 300 220" width="100%" aria-label="Classification two classes with boundary">
+                <line x1="40" y1="185" x2="285" y2="185" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="40" y1="185" x2="40" y2="20" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="60" y1="40" x2="250" y2="175" stroke="#0fb8a6" stroke-width="3" stroke-dasharray="7 5"/>
+                <!-- <line x1="48" y1="172" x2="250" y2="48" stroke="#0fb8a6" stroke-width="3" stroke-dasharray="7 5"/> -->
+                <g fill="#5b54e6">
+                  <circle cx="70" cy="60" r="4"/><circle cx="95" cy="50" r="4"/><circle cx="110" cy="80" r="4"/>
+                  <circle cx="85" cy="95" r="4"/><circle cx="130" cy="60" r="4"/><circle cx="150" cy="90" r="4"/>
+                </g>
+                <g fill="#f0883e">
+                  <circle cx="190" cy="150" r="4"/><circle cx="215" cy="130" r="4"/><circle cx="170" cy="165" r="4"/>
+                  <circle cx="235" cy="160" r="4"/><circle cx="200" cy="120" r="4"/><circle cx="245" cy="135" r="4"/>
+                </g>
+                <text x="160" y="212" text-anchor="middle" font-size="13" fill="#515a77">Classification: predict a category</text>
+              </svg>
+            </div>
+          </div>
+          <p class="fragment tc"><strong>Regression</strong> → continuous output ($y\in\mathbb{R}$).
+             &nbsp;&nbsp;<strong class="accent2">Classification</strong> → discrete labels ($y\in\{1,\dots,K\}$).</p>
+          <aside class="notes">Examples: regression = house price, tomorrow's temperature, a particle's energy.
+          Classification = spam/not-spam, digit 0–9, galaxy morphology. The dashed line is a "decision
+          boundary" — we'll formalize it shortly.</aside>
+        </section>
+
+        <!-- ===================== LINEAR REGRESSION ===================== -->
+        <section>
+          <h2>Linear regression — the simplest model</h2>
+          <p>Assume the target is (approximately) a linear function of the features:</p>
+          <p class="tc"><span class="eqbox">$\displaystyle \hat{y} = f_\theta(\mathbf{x}) = w_1 x_1 + \dots + w_d x_d + b = \mathbf{w}^\top \mathbf{x} + b$</span></p>
+          <p class="fragment">Parameters $\theta = (\mathbf{w}, b)$: the <strong>weights</strong> say how much each
+            feature matters; the <strong>bias</strong> $b$ shifts the line.</p>
+          <p class="fragment muted small">This is the humble straight-line fit you already know — but the
+            vocabulary (weights, bias, loss, fitting) carries all the way to deep networks.</p>
+          <aside class="notes">Stress the dot-product form w·x — it's the atom of a neuron in a neural network.
+          A neuron = linear regression plus a squashing function.</aside>
+        </section>
+
+        <!-- ===================== LEAST SQUARES ===================== -->
+        <section>
+          <h2>How wrong are we? The loss</h2>
+          <p>Measure error with the <strong>mean squared error</strong> (MSE):</p>
+          <p class="tc"><span class="eqbox">$\displaystyle \mathcal{L}(\theta) = \frac{1}{N}\sum_{i=1}^{N}\big(\hat{y}_i - y_i\big)^2 = \frac{1}{N}\sum_{i=1}^{N}\big(\mathbf{w}^\top\mathbf{x}_i + b - y_i\big)^2$</span></p>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 300 200" width="100%" aria-label="residuals">
+                <line x1="30" y1="170" x2="290" y2="170" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="30" y1="170" x2="30" y2="15" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="40" y1="150" x2="280" y2="40" stroke="#5b54e6" stroke-width="3"/>
+                <g stroke="#f0883e" stroke-width="2" stroke-dasharray="4 3">
+                  <line x1="80" y1="135" x2="80" y2="105"/><line x1="140" y1="105" x2="140" y2="135"/>
+                  <line x1="200" y1="78" x2="200" y2="55"/><line x1="240" y1="60" x2="240" y2="90"/>
+                </g>
+                <g fill="#1b2238">
+                  <circle cx="80" cy="105" r="4.5"/><circle cx="140" cy="135" r="4.5"/>
+                  <circle cx="200" cy="55" r="4.5"/><circle cx="240" cy="90" r="4.5"/>
+                </g>
+              </svg>
+              <p class="cap">Orange = <em>residuals</em>; MSE sums their squares.</p>
+            </div>
+            <div class="col small">
+              <p class="fragment"><strong>Why squared?</strong></p>
+              <ul class="fragment">
+                <li>Penalizes big misses heavily.</li>
+                <li>Smooth &amp; differentiable → easy to optimize.</li>
+                <li>Has a clean closed-form solution.</li>
+                <li class="fragment accent">And a deep statistical reason &rarr;</li>
+              </ul>
+            </div>
+          </div>
+          <aside class="notes">Squaring (vs. absolute value) makes the loss smooth and convex, gives the normal
+          equations, and—next slide—falls out of a Gaussian-noise assumption. Mention robustness caveat:
+          squared error is sensitive to outliers; sometimes you prefer absolute error.</aside>
+        </section>
+
+        <!-- ===================== MLE / STAT BASIS ===================== -->
+        <section>
+          <h2>The statistical basis: least squares = maximum likelihood</h2>
+          <p>Model the data as signal + Gaussian noise:
+            $\quad y_i = f_\theta(\mathbf{x}_i) + \varepsilon_i,\quad \varepsilon_i \sim \mathcal{N}(0,\sigma^2).$</p>
+          <p class="fragment">The probability (likelihood) of the data given $\theta$:</p>
+          <p class="fragment tc"><span class="eqbox">$\displaystyle p(\mathcal{D}\mid\theta) = \prod_{i=1}^N \frac{1}{\sqrt{2\pi\sigma^2}}\exp\!\left(-\frac{(y_i - f_\theta(\mathbf{x}_i))^2}{2\sigma^2}\right)$</span></p>
+          <p class="fragment">Maximize $\log p$ &nbsp;&hArr;&nbsp; <strong>minimize $\sum_i (y_i - f_\theta(\mathbf{x}_i))^2$</strong>. The MSE is not arbitrary!</p>
+          <div class="fragment box key"><span class="lbl">Big idea</span>
+            <p class="small">A loss encodes an assumption about the noise. <strong>Gaussian noise → squared error.</strong>
+            Later: <strong>categorical outputs → cross-entropy.</strong> Same principle.</p></div>
+          <aside class="notes">This is "the statistical basis of ML" the syllabus asks for. Take the log, drop
+          constants, flip the sign: maximizing likelihood = minimizing sum of squared residuals. The takeaway
+          for students: choosing a loss = choosing a probabilistic model of your data. Sets up cross-entropy later.</aside>
+        </section>
+
+        <!-- ===================== BASIS FUNCTIONS / POLY ===================== -->
+        <section>
+          <h2>Beyond straight lines: basis functions</h2>
+          <p>Linear in the <em>parameters</em> doesn&rsquo;t mean linear in $x$. Transform the features:</p>
+          <p class="tc"><span class="eqbox">$\hat{y} = w_0 + w_1 x + w_2 x^2 + \dots + w_M x^M$</span></p>
+          <p class="fragment">Now we can fit curves. But how complex should the model be? Increasing $M$
+            always lowers training error&hellip; <span class="fragment accent">is that good?</span></p>
+          <p class="fragment muted small">This question — model complexity vs. true performance — is the heart of the rest of the lecture.</p>
+          <aside class="notes">Polynomial regression is still linear regression (linear in w), just with features
+          [1, x, x², …]. This is the gateway to the central tension: more capacity fits training data better
+          but may generalize worse. Cue overfitting.</aside>
+        </section>
+
+        <!-- ===================== CLASSIFICATION / LOGISTIC ===================== -->
+        <section>
+          <h2>Classification: from scores to probabilities</h2>
+          <p>For two classes, compute a linear score $z=\mathbf{w}^\top\mathbf{x}+b$, then squash it to a probability with the <strong>sigmoid</strong>:</p>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 300 200" width="100%" aria-label="sigmoid">
+                <line x1="20" y1="160" x2="285" y2="160" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="152" y1="180" x2="152" y2="20" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="20" y1="40" x2="285" y2="40" stroke="#dfe3f2" stroke-width="1"/>
+                <path d="M20,158 C100,156 120,140 152,100 C184,60 204,44 285,42" fill="none" stroke="#5b54e6" stroke-width="3"/>
+                <text x="160" y="36" font-size="12" fill="#515a77">1</text>
+                <text x="160" y="175" font-size="12" fill="#515a77">0</text>
+                <text x="250" y="155" font-size="12" fill="#515a77">z</text>
+              </svg>
+            </div>
+            <div class="col">
+              <p class="tc"><span class="eqbox">$\displaystyle \sigma(z) = \frac{1}{1+e^{-z}}$</span></p>
+              <p class="small">Output $\in(0,1)$ → read it as $P(y{=}1\mid\mathbf{x})$.</p>
+              <p class="small fragment">Predict class 1 if $\sigma(z) > 0.5$, i.e. $z>0$. The set $\{ \mathbf{w}^\top\mathbf{x}+b = 0\}$ is the <strong>decision boundary</strong> — a line/plane.</p>
+            </div>
+          </div>
+          <p class="fragment tc small muted">This is <em>logistic regression</em> — and also exactly one neuron with a sigmoid: the basic building block of a neural network.</p>
+          <aside class="notes">Despite the name, logistic regression is classification. The sigmoid turns an
+          unbounded score into a calibrated-ish probability. Linear boundary now; neural nets bend it.
+          Worth flagging: this is literally a single sigmoid neuron, the unit networks are built from.</aside>
+        </section>
+
+        <!-- ===================== CROSS ENTROPY ===================== -->
+        <section>
+          <h2>The classification loss: cross-entropy</h2>
+          <p>By the same maximum-likelihood logic (now with a <em>Bernoulli</em> model), the natural loss is the <strong>cross-entropy</strong>:</p>
+          <p class="tc"><span class="eqbox">$\displaystyle \mathcal{L} = -\frac{1}{N}\sum_{i=1}^N \Big[\, y_i \log \hat{p}_i + (1-y_i)\log(1-\hat{p}_i)\,\Big]$</span></p>
+          <p class="fragment">It is small when confident &amp; correct, and <em>blows up</em> when confident &amp; wrong
+            ($\log 0 \to -\infty$) — exactly the pressure we want.</p>
+          <div class="fragment box note"><span class="lbl">Pattern, restated</span>
+            <p class="small">Gaussian targets → MSE. &nbsp; Bernoulli/categorical targets → cross-entropy.
+              The loss always comes from a probabilistic model of $y$.</p></div>
+          <aside class="notes">Reinforce the unifying theme. For K classes, sigmoid → softmax and this becomes
+          categorical cross-entropy (softmax generalizes the sigmoid to many classes). Intuition:
+          cross-entropy = "surprise" of the true label under your predicted distribution.</aside>
+        </section>
+
+        <!-- ===================== GENERALIZATION ===================== -->
+        <section>
+          <h2>The real goal: generalization</h2>
+          <p>We don&rsquo;t care about error on data we&rsquo;ve <em>already seen</em>. We care about error on <strong>new, unseen</strong> data.</p>
+          <div class="cols">
+            <div class="col box def"><span class="lbl">Training error</span><p class="small">Loss on the data used to fit $\theta$. Easy to drive down.</p></div>
+            <div class="col box key"><span class="lbl">Generalization (test) error</span><p class="small">Expected loss on fresh data from the same distribution. <em>This</em> is what matters.</p></div>
+          </div>
+          <p class="fragment tc">A model that memorizes training data but fails on new data has <strong>overfit</strong>.</p>
+          <aside class="notes">Core distinction of the whole field. A lookup table has zero training error and is
+          useless. Define the goal as low expected error on the underlying distribution P(x,y), which we only
+          glimpse through samples.</aside>
+        </section>
+
+        <!-- ===================== OVER/UNDER FIT ===================== -->
+        <section>
+          <h2>Underfitting vs. overfitting</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 220 180" width="100%" aria-label="underfit">
+                <g fill="#8b93ad"><circle cx="40" cy="120" r="4"/><circle cx="70" cy="90" r="4"/><circle cx="100" cy="110" r="4"/><circle cx="130" cy="70" r="4"/><circle cx="160" cy="85" r="4"/><circle cx="185" cy="50" r="4"/></g>
+                <line x1="30" y1="120" x2="195" y2="70" stroke="#d8475a" stroke-width="3"/>
+                <text x="110" y="170" text-anchor="middle" font-size="13" fill="#d8475a" font-weight="600">Underfit</text>
+                <text x="110" y="20" text-anchor="middle" font-size="11" fill="#515a77">too simple (high bias)</text>
+              </svg>
+            </div>
+            <div class="col">
+              <svg viewBox="0 0 220 180" width="100%" aria-label="good fit">
+                <g fill="#8b93ad"><circle cx="40" cy="120" r="4"/><circle cx="70" cy="90" r="4"/><circle cx="100" cy="110" r="4"/><circle cx="130" cy="70" r="4"/><circle cx="160" cy="85" r="4"/><circle cx="185" cy="50" r="4"/></g>
+                <path d="M35,123 Q90,80 130,82 T192,52" fill="none" stroke="#1f9d6b" stroke-width="3"/>
+                <text x="110" y="170" text-anchor="middle" font-size="13" fill="#1f9d6b" font-weight="600">Good fit</text>
+                <text x="110" y="20" text-anchor="middle" font-size="11" fill="#515a77">captures the trend</text>
+              </svg>
+            </div>
+            <div class="col">
+              <svg viewBox="0 0 220 180" width="100%" aria-label="overfit">
+                <g fill="#8b93ad"><circle cx="40" cy="120" r="4"/><circle cx="70" cy="90" r="4"/><circle cx="100" cy="110" r="4"/><circle cx="130" cy="70" r="4"/><circle cx="160" cy="85" r="4"/><circle cx="185" cy="50" r="4"/></g>
+                <path d="M40,120 C55,60 65,95 70,90 C85,80 92,135 100,110 C115,60 122,80 130,70 C150,110 152,60 160,85 C175,110 180,45 185,50" fill="none" stroke="#5b54e6" stroke-width="2.5"/>
+                <text x="110" y="170" text-anchor="middle" font-size="13" fill="#5b54e6" font-weight="600">Overfit</text>
+                <text x="110" y="20" text-anchor="middle" font-size="11" fill="#515a77">too complex (high variance)</text>
+              </svg>
+            </div>
+          </div>
+          <p class="fragment tc" style="margin-top:.3em">The overfit curve threads every point — <em>zero</em> training error — yet wiggles wildly between them. It learned the <em>noise</em>.</p>
+          <aside class="notes">The canonical picture. Left: model too rigid, misses structure. Right: model so
+          flexible it chases noise. Middle: the sweet spot. "High bias" vs "high variance" labels preview the
+          next two slides. Ask: which would you trust on a new point at x = 0.5?</aside>
+        </section>
+
+        <!-- ===================== TRAIN/VAL/TEST ===================== -->
+        <section>
+          <h2>How do we detect overfitting? Hold out data</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 320 90" width="100%" aria-label="data split">
+                <rect x="5"   y="20" width="180" height="50" rx="8" fill="rgba(91,84,230,0.15)" stroke="#5b54e6" stroke-width="2"/>
+                <rect x="193" y="20" width="60"  height="50" rx="8" fill="rgba(15,184,166,0.18)" stroke="#0fb8a6" stroke-width="2"/>
+                <rect x="261" y="20" width="54"  height="50" rx="8" fill="rgba(240,136,62,0.18)" stroke="#f0883e" stroke-width="2"/>
+                <text x="95"  y="50" text-anchor="middle" font-size="14" fill="#3a33b8" font-weight="600">Train</text>
+                <text x="223" y="50" text-anchor="middle" font-size="11" fill="#0a8d80" font-weight="600">Valid</text>
+                <text x="288" y="50" text-anchor="middle" font-size="11" fill="#c96a25" font-weight="600">Test</text>
+              </svg>
+            </div>
+            <div class="col small">
+              <p><strong>Train</strong>: fit $\theta$.</p>
+              <p><strong>Validation</strong>: tune model complexity / hyperparameters.</p>
+              <p><strong>Test</strong>: touched <em>once</em>, for the final honest estimate.</p>
+            </div>
+          </div>
+          <p class="fragment"><strong>$k$-fold cross-validation</strong>: rotate which slice is held out, average the results — uses data efficiently when $N$ is small.</p>
+          <div class="fragment box warn"><span class="lbl">Cardinal rule</span><p class="small">Never let the test set influence training or model choice. Peeking inflates your estimate of how good you are.</p></div>
+          <aside class="notes">The golden rule of empirical ML. Validation = the dial you turn; test = the
+          exam you take once. Cross-validation: split into k folds, train on k−1, validate on 1, rotate.
+          Data leakage is the #1 way students fool themselves.</aside>
+        </section>
+
+        <!-- ===================== BIAS VARIANCE DECOMP ===================== -->
+        <section>
+          <h2>The bias&ndash;variance decomposition</h2>
+          <p>For squared-error regression, the expected test error at a point splits into three pieces:</p>
+          <p class="tc"><span class="eqbox">$\displaystyle \mathbb{E}\big[(y-\hat{f}(\mathbf{x}))^2\big] = \underbrace{\big(\text{Bias}[\hat f]\big)^2}_{\text{wrong assumptions}} + \underbrace{\text{Var}[\hat f]}_{\text{sensitivity to data}} + \underbrace{\sigma^2}_{\text{irreducible noise}}$</span></p>
+          <div class="cols small" style="margin-top:.3em">
+            <div class="col box def"><span class="lbl">Bias</span><p>Error from the model being too simple to capture the truth. ↑ when underfitting.</p></div>
+            <div class="col box def"><span class="lbl">Variance</span><p>How much $\hat f$ changes if you reshuffle the training data. ↑ when overfitting.</p></div>
+            <div class="col box note"><span class="lbl">Noise $\sigma^2$</span><p>Floor you cannot beat — randomness in the data itself.</p></div>
+          </div>
+          <aside class="notes">This is the syllabus's "bias–variance." You can derive it in 4 lines by adding and
+          subtracting E[f̂] inside the square; the cross term vanishes in expectation. Bias² and variance are
+          the two knobs we trade; σ² is the wall. Emphasize variance = "if I'd collected different data, how
+          different a model would I get?"</aside>
+        </section>
+
+        <!-- ===================== BIAS VARIANCE CURVE + DARTBOARD ===================== -->
+        <section>
+          <h2>The bias&ndash;variance tradeoff</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 300 230" width="100%" aria-label="bias variance tradeoff curve">
+                <line x1="40" y1="195" x2="290" y2="195" stroke="#8b93ad" stroke-width="1.5"/>
+                <line x1="40" y1="195" x2="40" y2="15" stroke="#8b93ad" stroke-width="1.5"/>
+                <text x="165" y="222" text-anchor="middle" font-size="12" fill="#515a77">model complexity →</text>
+                <text x="20" y="105" text-anchor="middle" font-size="12" fill="#515a77" transform="rotate(-90 20 105)">error</text>
+                <!-- bias decreasing -->
+                <path d="M50,40 C110,120 180,175 285,188" fill="none" stroke="#0fb8a6" stroke-width="2.5"/>
+                <!-- variance increasing -->
+                <path d="M50,190 C150,182 210,120 285,30" fill="none" stroke="#f0883e" stroke-width="2.5"/>
+                <!-- total error = bias² + variance: U-shaped valley, minimum on the sweet-spot line -->
+                <path d="M50,38 C105,95 135,108 158,108 C181,108 238,80 285,28" fill="none" stroke="#5b54e6" stroke-width="3.5"/>
+                <line x1="158" y1="20" x2="158" y2="195" stroke="#1b2238" stroke-width="1.2" stroke-dasharray="4 4"/>
+                <circle cx="158" cy="108" r="4.5" fill="#5b54e6"/>
+                <text x="158" y="14" text-anchor="middle" font-size="11" fill="#1b2238" font-weight="600">sweet spot</text>
+                <text x="246" y="44" font-size="11" fill="#c96a25">variance</text>
+                <text x="232" y="184" font-size="11" fill="#0a8d80">bias²</text>
+                <text x="62" y="44" font-size="11" fill="#5b54e6" font-weight="600">total</text>
+              </svg>
+            </div>
+            <div class="col small">
+              <p>Simple models: <strong class="accent2">high bias</strong>, low variance.</p>
+              <p>Complex models: low bias, <strong class="amber">high variance</strong>.</p>
+              <p class="fragment">Total error is <strong>U-shaped</strong> — there is an optimal complexity.</p>
+              <p class="fragment muted">Validation error traces this U. We pick the bottom.</p>
+            </div>
+          </div>
+          <aside class="notes">The picture students must internalize. As you add capacity, bias² falls and
+          variance rises; their sum dips then climbs. Validation error is your empirical estimate of the blue
+          curve. (Aside for the curious: very overparameterized deep nets show "double descent," where the
+          curve dips again — the classical U is the right first model.)</aside>
+        </section>
+
+        <!-- ===================== REGULARIZATION ===================== -->
+        <section>
+          <h2>Taming variance: regularization</h2>
+          <p>Add a penalty on parameter size to the loss — discourage needlessly complex fits:</p>
+          <p class="tc"><span class="eqbox">$\displaystyle \mathcal{L}_{\text{reg}}(\theta) = \underbrace{\frac{1}{N}\sum_i \big(\hat y_i - y_i\big)^2}_{\text{fit the data}} \;+\; \lambda\underbrace{\lVert \mathbf{w}\rVert^2}_{\text{stay simple}}$</span></p>
+          <div class="cols small">
+            <div class="col box def"><span class="lbl">L2 / Ridge — $\lambda\sum w_j^2$</span><p>Shrinks weights smoothly toward 0. Smoother fits.</p></div>
+            <div class="col box def"><span class="lbl">L1 / Lasso — $\lambda\sum |w_j|$</span><p>Drives some weights <em>exactly</em> to 0 → feature selection.</p></div>
+          </div>
+          <p class="fragment muted small">$\lambda$ is a hyperparameter: tune it on the <em>validation</em> set. Big $\lambda$ → more bias, less variance.</p>
+          <aside class="notes">Regularization = building a preference for simplicity into the objective. It's how
+          we move leftward on the complexity axis without literally removing parameters. The L2 penalty
+          reappears as "weight decay" in deep learning. L1's sparsity is a bonus for interpretability. λ is
+          itself chosen by validation — another knob on the bias–variance dial.</aside>
+        </section>
+
+        <!-- ===================== CURSE OF DIMENSIONALITY ===================== -->
+        <section>
+          <h2>A warning: the curse of dimensionality</h2>
+          <p>As the number of features $d$ grows, data becomes <strong>sparse</strong> — points are all far apart, and volume concentrates in the corners.</p>
+          <div class="cols small">
+            <div class="col"><p>To cover a 1-D interval with spacing 0.1 needs $10$ points.</p>
+              <p class="fragment">A 10-D cube at the same density needs $10^{10}$.</p></div>
+            <div class="col box warn fragment"><span class="lbl">Consequence</span><p>High-dimensional models need either lots of data, strong assumptions, or&hellip; <strong>good features</strong>.</p></div>
+          </div>
+          <p class="fragment tc accent">This is exactly why <em>learning good representations</em> (deep learning) is so powerful — and motivates dimensionality reduction.</p>
+          <aside class="notes">Intuition pumps: in high-D, everything is far from everything; nearest-neighbor
+          methods break; we need exponentially more data to fill space. Two escapes: (1) reduce dimension
+          (PCA, next), or (2) learn a compact representation (deep nets). Natural pivot to unsupervised learning.</aside>
+        </section>
+
+        <!-- ===================== UNSUPERVISED DIVIDER ===================== -->
+        <section class="divider">
+          <div class="num">Part II</div>
+          <h2 class="plain">Unsupervised learning</h2>
+          <p class="tc muted">No labels — just $\{\mathbf{x}_i\}$. Find the hidden structure.</p>
+          <aside class="notes">Switch gears. We drop the y's. Two workhorses: clustering (group similar
+          points) and dimensionality reduction (PCA). Both are about discovering structure rather than
+          predicting a known target.</aside>
+        </section>
+
+        <!-- ===================== CLUSTERING / KMEANS ===================== -->
+        <section>
+          <h2>Clustering: $k$-means</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 260 220" width="100%" aria-label="kmeans clusters">
+                <g fill="#5b54e6"><circle cx="55" cy="60" r="5"/><circle cx="70" cy="45" r="5"/><circle cx="45" cy="80" r="5"/><circle cx="80" cy="70" r="5"/><circle cx="60" cy="95" r="5"/></g>
+                <g fill="#0fb8a6"><circle cx="185" cy="55" r="5"/><circle cx="205" cy="75" r="5"/><circle cx="175" cy="80" r="5"/><circle cx="210" cy="50" r="5"/><circle cx="195" cy="95" r="5"/></g>
+                <g fill="#f0883e"><circle cx="110" cy="165" r="5"/><circle cx="135" cy="180" r="5"/><circle cx="120" cy="145" r="5"/><circle cx="150" cy="160" r="5"/><circle cx="100" cy="185" r="5"/></g>
+                <!-- centroids = mean of each cluster's points -->
+                <g font-size="22" text-anchor="middle" font-weight="700">
+                  <text x="62" y="78" fill="#3a33b8">&#10006;</text>
+                  <text x="194" y="79" fill="#0a8d80">&#10006;</text>
+                  <text x="123" y="175" fill="#c96a25">&#10006;</text>
+                </g>
+              </svg>
+              <p class="cap">&#10006; = cluster centroid</p>
+            </div>
+            <div class="col small">
+              <p>Goal: partition points into $k$ groups minimizing within-cluster spread.</p>
+              <p class="fragment"><strong>Algorithm</strong> (repeat to convergence):</p>
+              <ol class="fragment">
+                <li><strong>Assign</strong> each point to its nearest centroid.</li>
+                <li><strong>Update</strong> each centroid = mean of its points.</li>
+              </ol>
+              <p class="fragment muted">You choose $k$. No labels were used.</p>
+            </div>
+          </div>
+          <aside class="notes">k-means = the "hello world" of unsupervised learning. It's coordinate descent on
+          the within-cluster sum of squares — guaranteed to decrease, converges to a local optimum (so
+          re-run with different inits). Uses: customer segments, image color quantization, galaxy grouping.
+          Caveat: you must pick k, and it assumes roughly spherical clusters.</aside>
+        </section>
+
+        <!-- ===================== PCA INTUITION ===================== -->
+        <section>
+          <h2>Dimensionality reduction: PCA</h2>
+          <p>Idea: most of the &ldquo;action&rdquo; in high-D data often lives along a few directions. Find the directions of <strong>maximum variance</strong>.</p>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 280 220" width="100%" aria-label="PCA cloud with principal axes">
+                <g fill="#8b93ad">
+                  <circle cx="70" cy="170" r="4"/><circle cx="95" cy="150" r="4"/><circle cx="110" cy="155" r="4"/>
+                  <circle cx="120" cy="135" r="4"/><circle cx="140" cy="120" r="4"/><circle cx="150" cy="130" r="4"/>
+                  <circle cx="165" cy="105" r="4"/><circle cx="185" cy="95" r="4"/><circle cx="200" cy="80" r="4"/>
+                  <circle cx="130" cy="150" r="4"/><circle cx="175" cy="115" r="4"/><circle cx="105" cy="170" r="4"/>
+                  <circle cx="155" cy="100" r="4"/><circle cx="210" cy="95" r="4"/><circle cx="90" cy="160" r="4"/>
+                </g>
+                <!-- PC1 -->
+                <line x1="60" y1="185" x2="220" y2="65" stroke="#5b54e6" stroke-width="3.5"/>
+                <text x="226" y="62" font-size="13" fill="#5b54e6" font-weight="700">PC1</text>
+                <!-- PC2 -->
+                <line x1="120" y1="100" x2="160" y2="150" stroke="#0fb8a6" stroke-width="3"/>
+                <text x="162" y="162" font-size="13" fill="#0a8d80" font-weight="700">PC2</text>
+              </svg>
+            </div>
+            <div class="col small">
+              <p><strong class="accent">PC1</strong>: direction of greatest variance.</p>
+              <p><strong class="accent2">PC2</strong>: greatest remaining variance, $\perp$ to PC1.</p>
+              <p class="fragment">Keep the top few PCs → project the data down, losing little information.</p>
+            </div>
+          </div>
+          <aside class="notes">Geometric intuition first. PCA finds an orthogonal set of axes ordered by how
+          much the data spreads along them. Projecting onto the top few = lossy compression that keeps the
+          most variance. The math (next slide) makes "direction of max variance" precise via the covariance
+          matrix's eigenvectors.</aside>
+        </section>
+
+        <!-- ===================== PCA MATH ===================== -->
+        <section>
+          <h2>PCA, mathematically</h2>
+          <ol>
+            <li>Center the data: subtract the mean $\bar{\mathbf{x}}$.</li>
+            <li class="fragment">Form the <strong>covariance matrix</strong> $\;C = \dfrac{1}{N}\sum_i (\mathbf{x}_i-\bar{\mathbf{x}})(\mathbf{x}_i-\bar{\mathbf{x}})^\top.$</li>
+            <li class="fragment">Find its <strong>eigenvectors</strong> $\mathbf{v}_k$ and eigenvalues $\lambda_k$: $\;C\mathbf{v}_k = \lambda_k \mathbf{v}_k.$</li>
+          </ol>
+          <p class="fragment">The eigenvectors are the principal components; $\lambda_k$ is the variance captured by PC $k$. Keep the largest ones.</p>
+          <div class="fragment box key"><span class="lbl">Connection</span>
+            <p class="small">This is the eigen-decomposition you saw in linear algebra — and is computed in practice via the <strong>SVD</strong>. Variance explained $= \lambda_k / \sum_j \lambda_j$.</p></div>
+          <aside class="notes">Tie back to their linear-algebra background. Maximizing variance of the projection
+          w·x subject to ‖w‖=1 is a Rayleigh quotient → top eigenvector of C. In practice we use SVD of the
+          centered data matrix for numerical stability (no need to form C). Show a scree plot mentally:
+          eigenvalues sorted, pick the "elbow."</aside>
+        </section>
+
+        <!-- ===================== PCA USES ===================== -->
+        <section>
+          <h2>Why PCA matters</h2>
+          <div class="grid grid-3">
+            <div class="card"><h3 class="accent">Compress</h3><p>Store the top components instead of all $d$ features.</p></div>
+            <div class="card"><h3 class="accent">Visualize</h3><p>Project to 2&ndash;3 D to <em>see</em> high-dimensional data.</p></div>
+            <div class="card"><h3 class="accent">Denoise</h3><p>Small components are often noise — drop them.</p></div>
+          </div>
+          <p class="fragment tc muted" style="margin-top:.5em">PCA is <em>linear</em>. Neural networks
+            learn far richer, <strong>nonlinear</strong> representations — the modern successor to this idea.</p>
+          <aside class="notes">PCA is the linear special case of representation learning. Autoencoders (a deep
+          net that compresses then reconstructs) generalize PCA to nonlinear manifolds. Practical note:
+          always standardize features before PCA if they're on different scales.</aside>
+        </section>
+
+        <!-- ===================== METRICS ===================== -->
+        <section>
+          <h2>Judging a model: metrics</h2>
+          <div class="cols top">
+            <div class="col small">
+              <p><strong>Regression</strong></p>
+              <ul><li>MSE / RMSE</li><li>$R^2$ — fraction of variance explained</li><li>Mean absolute error</li></ul>
+              <p class="fragment" style="margin-top:.5em"><strong>Classification</strong> — the metrics are ratios read off the <em>confusion matrix</em> &rarr;</p>
+              <ul class="fragment">
+                <li><strong>Accuracy</strong> = (TP+TN) / all &mdash; but beware class imbalance!</li>
+                <li><strong>Precision</strong> = TP / (TP+FP) &mdash; of predicted positives, how many are right?</li>
+                <li><strong>Recall</strong> = TP / (TP+FN) &mdash; of the actual positives, how many did we catch?</li>
+              </ul>
+            </div>
+            <div class="col tc">
+              <p class="small" style="font-weight:600; margin-bottom:.4em">Confusion matrix</p>
+              <table style="font-size:.72em; border-collapse:collapse; margin:.1em auto;">
+                <tr>
+                  <td style="padding:.3em .7em"></td>
+                  <td class="muted" style="padding:.3em .8em; text-align:center">pred +</td>
+                  <td class="muted" style="padding:.3em .8em; text-align:center">pred &minus;</td>
+                </tr>
+                <tr>
+                  <td class="muted" style="padding:.3em .7em; text-align:right">actual +</td>
+                  <td style="border:1px solid #dfe3f2; background:rgba(31,157,107,.18); padding:.7em 1.3em; text-align:center"><strong>TP</strong></td>
+                  <td style="border:1px solid #dfe3f2; background:rgba(216,71,90,.14); padding:.7em 1.3em; text-align:center">FN</td>
+                </tr>
+                <tr>
+                  <td class="muted" style="padding:.3em .7em; text-align:right">actual &minus;</td>
+                  <td style="border:1px solid #dfe3f2; background:rgba(216,71,90,.14); padding:.7em 1.3em; text-align:center">FP</td>
+                  <td style="border:1px solid #dfe3f2; background:rgba(31,157,107,.18); padding:.7em 1.3em; text-align:center"><strong>TN</strong></td>
+                </tr>
+              </table>
+              <p class="cap fragment">Every classification metric is built from these four counts.</p>
+            </div>
+          </div>
+          <aside class="notes">The confusion matrix tabulates the four outcomes — true/false positives and
+          negatives — and every classification metric is just a ratio of its cells. Accuracy is misleading on
+          imbalanced data: if 99% of emails are not spam, "always say not-spam" scores 99% and is useless.
+          Precision vs. recall trade off (F1 combines them): for a cancer screen favor recall (don't miss
+          cases); for a spam filter favor precision (don't trash real mail). Pick the metric that matches the
+          cost of each error.</aside>
+        </section>
+
+        <!-- ===================== WORKFLOW ===================== -->
+        <section>
+          <h2>The ML workflow in practice</h2>
+          <svg viewBox="0 0 900 112" width="92%" aria-label="ML workflow pipeline">
+            <defs>
+              <marker id="ar" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8b93ad"/></marker>
+              <marker id="arA" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#c96a25"/></marker>
+            </defs>
+            <g font-family="Space Grotesk" font-weight="600" font-size="15" text-anchor="middle">
+              <rect x="5"   y="25" width="120" height="42" rx="10" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/><text x="65"  y="51" fill="#3a33b8">Get &amp; clean data</text>
+              <rect x="160" y="25" width="120" height="42" rx="10" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/><text x="220" y="51" fill="#3a33b8">Split data</text>
+              <rect x="315" y="25" width="130" height="42" rx="10" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-width="2"/><text x="380" y="51" fill="#0a8d80">Choose model</text>
+              <rect x="480" y="25" width="110" height="42" rx="10" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-width="2"/><text x="535" y="51" fill="#0a8d80">Train</text>
+              <rect x="625" y="25" width="130" height="42" rx="10" fill="rgba(240,136,62,.14)" stroke="#f0883e" stroke-width="2"/><text x="690" y="51" fill="#c96a25">Validate &amp; tune</text>
+              <rect x="790" y="25" width="105" height="42" rx="10" fill="rgba(240,136,62,.14)" stroke="#f0883e" stroke-width="2"/><text x="842" y="51" fill="#c96a25">Test once</text>
+            </g>
+            <g stroke="#8b93ad" stroke-width="2" marker-end="url(#ar)" fill="none">
+              <line x1="127" y1="46" x2="156" y2="46"/><line x1="282" y1="46" x2="311" y2="46"/>
+              <line x1="447" y1="46" x2="476" y2="46"/><line x1="592" y1="46" x2="621" y2="46"/>
+              <line x1="757" y1="46" x2="786" y2="46"/>
+            </g>
+            <path d="M690,68 L690,88 Q690,96 682,96 L388,96 Q380,96 380,88 L380,71" fill="none" stroke="#c96a25" stroke-width="1.8" stroke-dasharray="5 4" marker-end="url(#arA)"/>
+            <text x="535" y="109" text-anchor="middle" font-size="11" fill="#c96a25">iterate</text>
+          </svg>
+          <p class="fragment tc small muted">Most real effort is in <strong>data</strong> and the <strong>iterate</strong> loop — not the fancy model.</p>
+          <aside class="notes">Reality check before we go deep on models: practitioners spend ~80% of their time
+          on data wrangling and the validate→tune loop. The model choice is often the easy part. The dashed
+          arrow (don't touch test until the end) is the discipline that keeps you honest.</aside>
+        </section>
+
+        <!-- ===================== RECAP ===================== -->
+        <section>
+          <h2>Lecture 1 — takeaways</h2>
+          <ul>
+            <li class="fragment">ML = learn rules from data. Every method = <strong>model $f_\theta$ + loss $\mathcal{L}$ + optimizer</strong>.</li>
+            <li class="fragment">A loss encodes a noise model: <strong>Gaussian → MSE</strong>, <strong>categorical → cross-entropy</strong>.</li>
+            <li class="fragment">The goal is <strong>generalization</strong>, not training error. Overfitting is the enemy.</li>
+            <li class="fragment">The <strong>bias&ndash;variance tradeoff</strong> governs complexity; <strong>regularization</strong> &amp; validation control it.</li>
+            <li class="fragment">Unsupervised learning finds structure: <strong>k-means</strong> (clusters), <strong>PCA</strong> (directions of variance).</li>
+          </ul>
+          <p class="fragment tc accent" style="margin-top:.4em">A natural next step: replace the linear $f_\theta$ with a far more flexible model — a <strong>neural network</strong>.</p>
+          <aside class="notes">Recap maps 1:1 to the lecture. End on the idea that linear/logistic regression
+          are one-neuron models — stack and bend them and you get neural networks. The loss + optimizer
+          machinery carries over unchanged.</aside>
+        </section>
+
+        <!-- ===================== END ===================== -->
+        <section class="divider" data-state="notitlefooter">
+          <div class="num">End of Lecture 1</div>
+          <h2 class="plain">Questions?</h2>
+          <p class="tc muted">Thanks!</p>
+        </section>
+
+      </div>
+    </div>
+
+    <div class="footer">AI Bootcamp &nbsp;&middot;&nbsp; <b>Lecture 1</b> &nbsp;&middot;&nbsp; Foundations &amp; the Statistics of Learning</div>
+
+    <script src="../dist/reveal.js"></script>
+    <script src="../plugin/math/math.js"></script>
+    <script src="../plugin/notes/notes.js"></script>
+    <script src="../plugin/markdown/markdown.js"></script>
+    <script src="../plugin/highlight/highlight.js"></script>
+    <script>
+      Reveal.initialize({
+        width: 1280,
+        height: 720,
+        margin: 0.04,
+        center: true,
+        hash: true,
+        transition: "fade",
+        slideNumber: "c/t",
+        plugins: [ RevealMarkdown, RevealHighlight, RevealNotes, RevealMath ],
+        math: {
+          mathjax: 'https://cdn.jsdelivr.net/gh/mathjax/mathjax@2.7.8/MathJax.js',
+          config: 'TeX-AMS_HTML-full',
+          TeX: { Macros: { RR: "{\\bf R}" } }
+        }
+      });
+      // hide the running footer on title / divider end slides
+      Reveal.on('slidechanged', e => {
+        const hide = e.currentSlide.getAttribute('data-state') === 'notitlefooter';
+        document.querySelector('.footer').style.display = hide ? 'none' : 'block';
+      });
+      Reveal.on('ready', e => {
+        const hide = e.currentSlide.getAttribute('data-state') === 'notitlefooter';
+        document.querySelector('.footer').style.display = hide ? 'none' : 'block';
+      });
+    </script>
+  </body>
+</html>
