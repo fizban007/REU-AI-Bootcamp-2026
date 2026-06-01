@@ -151,10 +151,10 @@
           <div class="cols top">
             <div class="col box key"><span class="lbl">Supervised</span>
               <p>Data comes <em>with</em> answers: $(\mathbf{x}_i, y_i)$.</p>
-              <p class="small muted">Learn the mapping $\mathbf{x}\to y$. → regression, classification.</p></div>
+              <p class="small muted">Learn the mapping $\mathbf{x}\to y$ → regression, classification.</p></div>
             <div class="col box def"><span class="lbl">Unsupervised</span>
               <p>Only inputs $\mathbf{x}_i$, <em>no</em> labels.</p>
-              <p class="small muted">Find structure: clusters, low-dim directions, density. → PCA, k-means.</p></div>
+              <p class="small muted">Find structure: clusters, low-dim directions, density → PCA, k-means.</p></div>
           </div>
           <div class="fragment box note"><span class="lbl">A third: reinforcement learning</span>
             <p class="small">An agent takes actions and learns from <em>rewards</em>, not from labeled examples.
@@ -244,6 +244,7 @@
             <div class="col small">
               <p class="fragment"><strong>Why squared?</strong></p>
               <ul class="fragment">
+                <li>Guarantees positivity.</li>
                 <li>Penalizes big misses heavily.</li>
                 <li>Smooth &amp; differentiable → easy to optimize.</li>
                 <li>Has a clean closed-form solution.</li>
@@ -303,7 +304,8 @@
             </div>
             <div class="col">
               <p class="tc"><span class="eqbox">$\displaystyle \sigma(z) = \frac{1}{1+e^{-z}}$</span></p>
-              <p class="small">Output $\in(0,1)$ → read it as $P(y{=}1\mid\mathbf{x})$.</p>
+              <!-- <p class="small">Output $\in(0,1)$ → read it as $P(y{=}1\mid\mathbf{x})$.</p> -->
+              <p class="small">Output $\in(0,1)$ → read it as $P(y{=}1|\mathbf{x})$.</p>
               <p class="small fragment">Predict class 1 if $\sigma(z) > 0.5$, i.e. $z>0$. The set $\{ \mathbf{w}^\top\mathbf{x}+b = 0\}$ is the <strong>decision boundary</strong> — a line/plane.</p>
             </div>
           </div>
@@ -315,11 +317,15 @@
 
         <!-- ===================== CROSS ENTROPY ===================== -->
         <section>
-          <h2>The classification loss: cross-entropy</h2>
+            <h2>The classification loss: cross-entropy</h2>
+            <p>The probability distribution of $N$ independent samples is the multiplication of $N$ Bernoulli distributions:</p>
+            <p class="tc"><span class="eqbox">$\displaystyle P(y_i|\mathbf{x}_i) = \hat{p}_i^{\,y_i}\,(1-\hat{p}_i)^{\,1-y_i}$</span></p>
+            <div class="fragment">
           <p>By the same maximum-likelihood logic (now with a <em>Bernoulli</em> model), the natural loss is the <strong>cross-entropy</strong>:</p>
           <p class="tc"><span class="eqbox">$\displaystyle \mathcal{L} = -\frac{1}{N}\sum_{i=1}^N \Big[\, y_i \log \hat{p}_i + (1-y_i)\log(1-\hat{p}_i)\,\Big]$</span></p>
-          <p class="fragment">It is small when confident &amp; correct, and <em>blows up</em> when confident &amp; wrong
-            ($\log 0 \to -\infty$) — exactly the pressure we want.</p>
+            </div>
+          <!-- <p class="fragment">It is small when confident &amp; correct, and <em>blows up</em> when confident &amp; wrong
+               ($\log 0 \to -\infty$) — exactly the pressure we want.</p> -->
           <div class="fragment box note"><span class="lbl">Pattern, restated</span>
             <p class="small">Gaussian targets → MSE. &nbsp; Bernoulli/categorical targets → cross-entropy.
               The loss always comes from a probabilistic model of $y$.</p></div>
@@ -328,6 +334,46 @@
           cross-entropy = "surprise" of the true label under your predicted distribution.</aside>
         </section>
 
+        <!-- ===================== CROSS ENTROPY — DERIVATION ===================== -->
+        <!-- <section>
+             <h2>Where does cross-entropy come from?</h2>
+             <p>The sigmoid already hands us a full distribution over the two classes:
+             $\;P(y{=}1|\mathbf{x}) = \hat{p},\quad P(y{=}0|\mathbf{x}) = 1-\hat{p}.$</p>
+             <p class="fragment">Use the label $y\in\{0,1\}$ as a switch to fold both cases into <strong>one</strong> Bernoulli expression:</p>
+             <p class="fragment tc"><span class="eqbox">$\displaystyle P(y_i|\mathbf{x}_i) = \hat{p}_i^{\,y_i}\,(1-\hat{p}_i)^{\,1-y_i}$</span></p>
+             <p class="fragment">Independent examples&nbsp;&rArr;&nbsp; the likelihood is $\prod_i P(y_i|\mathbf{x}_i)$. Maximizing its $\log$ &nbsp;&hArr;&nbsp; minimizing $-\tfrac{1}{N}\sum_i \log P(y_i|\mathbf{x}_i)$ &mdash; which is <strong>exactly</strong>:</p>
+             <p class="fragment tc"><span class="eqbox">$\displaystyle \mathcal{L} = -\frac{1}{N}\sum_{i=1}^N \Big[\, y_i \log \hat{p}_i + (1-y_i)\log(1-\hat{p}_i)\,\Big]$</span></p>
+             <div class="fragment box key"><span class="lbl">Same recipe as MSE</span>
+             <p class="small">Gaussian noise → squared error. &nbsp; Bernoulli labels → cross-entropy. The loss is always the <strong>negative log-likelihood</strong> of a probability model for $y$ &mdash; here, the sigmoid <em>is</em> that model.</p></div>
+             <aside class="notes">The Bernoulli twin of the Gaussian/MSE slide two back. The switch trick: plug in
+             $y{=}1$ and only $\hat p$ survives; $y{=}0$ and only $1-\hat p$ survives — so the single line reproduces both
+             probabilities. Then $\log$ turns the product into a sum and pulls each exponent ($y_i$, $1-y_i$) down into a
+             coefficient; negate and average. The $1/N$ and dropped constants don't move the minimizer. Punchline: once you
+             choose the sigmoid as your model of $P(y|\mathbf x)$, cross-entropy is forced — it isn't a separate choice.</aside>
+             </section>
+        -->
+        <!-- ===================== CROSS ENTROPY — CONFIDENCE ===================== -->
+        <!-- <section>
+             <h2>Confident &amp; right vs. confident &amp; wrong</h2>
+             <p>For one example only one of the two terms survives, since $y_i$ is 0 or 1:</p>
+             <p class="tc"><span class="eqbox">$\displaystyle \ell_i = \begin{cases} -\log \hat{p}_i, & y_i = 1 \\[2pt] -\log(1-\hat{p}_i), & y_i = 0 \end{cases}$</span></p>
+             <p class="fragment">Either way it is $-\log$ of the probability the model put on the <strong>true</strong> label. <strong>Confident</strong> = $\hat{p}$ near 0 or 1; <strong>right/wrong</strong> = whether that confidence lands on the truth. Take $y{=}1$, so $\ell=-\ln\hat{p}$:</p>
+             <table class="fragment">
+             <tr><th>$\hat{p}$ = prob of class&nbsp;1</th><th>the model is&hellip;</th><th>loss&nbsp; $-\ln\hat{p}$</th></tr>
+             <tr><td>0.99</td><td style="color:var(--good)">confident &amp; <strong style="color:var(--good)">right</strong></td><td style="color:var(--good)">&asymp; 0.01</td></tr>
+             <tr><td>0.50</td><td style="color:var(--warn)">hedging / unsure</td><td style="color:var(--warn)">&asymp; 0.69</td></tr>
+             <tr><td>0.01</td><td style="color:var(--bad)">confident &amp; <strong style="color:var(--bad)">wrong</strong></td><td style="color:var(--bad)">&asymp; 4.6</td></tr>
+             <tr><td>&rarr;&nbsp;0</td><td style="color:var(--bad)">maximally sure &amp; wrong</td><td style="color:var(--bad)">&rarr; &infin;</td></tr>
+             </table>
+             <div class="fragment box key"><span class="lbl">The pressure we want</span>
+             <p class="small">Right &amp; sure costs ~0; hedging a fixed ~0.69; <strong>sure &amp; wrong is unbounded</strong>. Confidence pays off only when it&rsquo;s earned — the model is never confidently wrong for free. (MSE caps a confident miss at $1$, so it lacks this pressure.)</p></div>
+             <aside class="notes">Reduce to one term first: whichever label is true, the loss is just minus-log of the
+             probability you assigned to that label. "Surprise" framing: $-\log q$ is how surprised you are by an event you
+             gave probability $q$. Walk the table top to bottom and stress the asymmetry — the green row sits flat near 0,
+             the red rows shoot to $\infty$. The $y{=}0$ case is the mirror image ($\ell=-\ln(1-\hat p)$). This asymmetry is
+             exactly why we pair the sigmoid with cross-entropy rather than squared error.</aside>
+             </section>
+        -->
         <!-- ===================== GENERALIZATION ===================== -->
         <section>
           <h2>The real goal: generalization</h2>
