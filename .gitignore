@@ -7,3 +7,9 @@ Thumbs.db
 
 # Syncthing / backup conflict copies
 *.sync-conflict-*
+
+# Python (tutorial environments)
+.venv/
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

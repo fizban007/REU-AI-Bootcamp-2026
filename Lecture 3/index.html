@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Bootcamp · Lecture 3 — Training Neural Networks</title>
+    <link rel="stylesheet" href="../dist/reset.css">
+    <link rel="stylesheet" href="../dist/reveal.css">
+    <link rel="stylesheet" href="../css/bootcamp.css" id="theme">
+    <link rel="stylesheet" href="../plugin/highlight/monokai.css" id="highlight-theme">
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+
+        <!-- ===================== TITLE ===================== -->
+        <section class="title-slide" data-state="notitlefooter">
+          <div class="kicker">WashU REU AI Bootcamp &middot; June 2026</div>
+          <h1>Neural Networks II<br>How Training Works</h1>
+          <div class="title-rule"></div>
+          <div class="byline">
+            <p class="name">Alex Chen</p>
+            <p>Department of Physics &middot; Washington University in St. Louis</p>
+            <p class="faint">Lecture 3</p>
+          </div>
+          <aside class="notes">The previous lecture (its back-to-back pair) built the network and ran it forward;
+          today is the optimizer leg of the recipe. Gradient descent → how to get the gradient cheaply (backprop /
+          autodiff) → how to make it work in practice (optimizers, init, regularization). The engine room of deep learning.</aside>
+        </section>
+
+        <!-- ===================== RECAP ===================== -->
+        <section>
+          <h2>Recap: the optimization problem</h2>
+          <p>We have a network $f_\theta$ and a cost averaging the loss over the data:</p>
+          <p class="tc"><span class="eqbox">$\displaystyle J(\theta) = \frac{1}{N}\sum_{i=1}^{N}\mathcal{L}\big(f_\theta(\mathbf{x}_i),\,y_i\big)$</span></p>
+          <p class="fragment">No closed form; $\theta$ has up to billions of components. We minimize it by repeatedly stepping <strong>downhill</strong>.</p>
+          <p class="fragment accent tc">Two questions today: <em>which way is downhill?</em> and <em>how do we compute that cheaply?</em></p>
+          <aside class="notes">Re-anchor on the recipe. Downhill direction = negative gradient (the next few
+          slides). Computing it cheaply = backprop. These are genuinely separate ideas; keep them apart in
+          students' heads.</aside>
+        </section>
+
+        <!-- ===================== GRADIENT DESCENT INTUITION ===================== -->
+        <section>
+          <h2>Gradient descent: feel the slope, step downhill</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 280 200" width="100%" aria-label="gradient descent down a bowl">
+                <path d="M20,30 C90,210 190,210 260,30" fill="none" stroke="#5b54e6" stroke-width="3"/>
+                <defs><marker id="ar3" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto"><path d="M0,0 L5,3 L0,6 Z" fill="#c96a25"/></marker></defs>
+                <g stroke="#c96a25" stroke-width="2" marker-end="url(#ar3)" fill="none">
+                  <line x1="50.9" y1="93.6" x2="70.3" y2="121.9"/><line x1="80.8" y1="133.8" x2="98.5" y2="149.1"/><line x1="112" y1="157.3" x2="122.3" y2="161.2"/>
+                </g>
+                <g fill="#f0883e">
+                  <circle cx="46.4" cy="87" r="6"/><circle cx="74.8" cy="128.5" r="6"/><circle cx="104.5" cy="154.4" r="6"/><circle cx="129.8" cy="164.1" r="6"/>
+                </g>
+                <circle cx="140" cy="165" r="4.5" fill="#1f9d6b"/>
+                <text x="140" y="185" text-anchor="middle" font-size="11" fill="#1f9d6b" font-family="'Inter',sans-serif">minimum</text>
+              </svg>
+            </div>
+            <div class="col">
+              <p>Imagine standing on the loss surface in fog. You can&rsquo;t see the bottom, but you can feel which way is <strong>steepest</strong>.</p>
+              <p class="fragment">Take a small step in the steepest <em>downhill</em> direction. Repeat.</p>
+              <p class="fragment muted small">That downhill direction is the negative <strong>gradient</strong>.</p>
+            </div>
+          </div>
+          <aside class="notes">The blindfolded-hiker metaphor. The key honesty: we only ever know local
+          information (the slope where we stand), never the global shape. Everything that follows is making
+          this simple idea efficient and robust.</aside>
+        </section>
+
+        <!-- ===================== THE GRADIENT ===================== -->
+        <section>
+          <h2>The gradient points uphill</h2>
+          <p>The gradient collects all partial derivatives of $J$ with respect to each parameter:</p>
+          <p class="tc"><span class="eqbox">$\displaystyle \nabla_\theta J = \left(\frac{\partial J}{\partial \theta_1},\, \frac{\partial J}{\partial \theta_2},\, \dots,\, \frac{\partial J}{\partial \theta_n}\right)$</span></p>
+          <div class="cols small">
+            <div class="col"><p>It is the direction of <strong>steepest ascent</strong>, and its length is how steep.</p></div>
+            <div class="col"><p class="fragment">So $-\nabla_\theta J$ is the direction of steepest <strong>descent</strong> — the way we want to move.</p></div>
+          </div>
+          <aside class="notes">Tie to multivariable calculus they know. Two facts: gradient direction = steepest
+          increase; gradient magnitude = rate. We negate to descend. Each component answers "if I nudge this
+          one weight, how does the total loss change?" Computing all n of these efficiently is backprop's job.</aside>
+        </section>
+
+        <!-- ===================== UPDATE RULE ===================== -->
+        <section>
+          <h2>The update rule</h2>
+          <p class="tc" style="margin-top:.3em"><span class="eqbox big">$\displaystyle \theta \;\leftarrow\; \theta \;-\; \eta\, \nabla_\theta J$</span></p>
+          <div class="cols small" style="margin-top:.4em">
+            <div class="col box def"><span class="lbl">$\eta$ — the learning rate</span>
+              <p>How big a step to take. The single most important hyperparameter in deep learning.</p></div>
+            <div class="col box note"><span class="lbl">Per parameter</span>
+              <p>$\;\theta_j \leftarrow \theta_j - \eta\,\dfrac{\partial J}{\partial \theta_j}\;$ — every weight nudged opposite its own slope.</p></div>
+          </div>
+          <p class="fragment tc muted">Repeat for many steps until the loss stops improving.</p>
+          <aside class="notes">This one line is the heartbeat of essentially all deep-learning training. Note it's
+          identical in form to the linear-regression update — only the gradient computation differs. η is
+          where most practical tuning effort goes. Next slide: what goes wrong if it's misset.</aside>
+        </section>
+
+        <!-- ===================== LEARNING RATE ===================== -->
+        <section>
+          <h2>Choosing the learning rate</h2>
+          <div class="cols">
+            <div class="col tc">
+              <svg viewBox="0 0 200 150" width="100%" aria-label="lr too small"><path d="M10,20 C60,160 140,160 190,20" fill="none" stroke="#dfe3f2" stroke-width="3"/>
+                <g fill="#0fb8a6"><circle cx="25.8" cy="57.8" r="4"/><circle cx="36.1" cy="76.4" r="4"/><circle cx="46.7" cy="92.1" r="4"/><circle cx="57.7" cy="104.7" r="4"/></g></svg>
+              <p class="small"><strong class="accent2">Too small</strong><br>crawls; slow to converge</p>
+            </div>
+            <div class="col tc">
+              <svg viewBox="0 0 200 150" width="100%" aria-label="lr good"><path d="M10,20 C60,160 140,160 190,20" fill="none" stroke="#dfe3f2" stroke-width="3"/>
+                <g fill="#1f9d6b"><circle cx="36.1" cy="76.4" r="4"/><circle cx="67.1" cy="112.9" r="4"/><circle cx="100" cy="125" r="4"/></g></svg>
+              <p class="small"><strong style="color:#1f9d6b">Just right</strong><br>steady descent</p>
+            </div>
+            <div class="col tc">
+              <svg viewBox="0 0 200 150" width="100%" aria-label="lr too big"><path d="M10,20 C60,160 140,160 190,20" fill="none" stroke="#dfe3f2" stroke-width="3"/>
+                <g stroke="#d8475a" stroke-width="2" fill="none" stroke-linejoin="round"><path d="M90.3,124 L119.4,120.8 L61.5,108.2 L147.8,98.8 L34.3,73.6"/></g>
+                <g fill="#d8475a"><circle cx="90.3" cy="124" r="4"/><circle cx="119.4" cy="120.8" r="4"/><circle cx="61.5" cy="108.2" r="4"/><circle cx="147.8" cy="98.8" r="4"/><circle cx="34.3" cy="73.6" r="4"/></g></svg>
+              <p class="small"><strong class="amber" style="color:#d8475a">Too big</strong><br>overshoots; diverges</p>
+            </div>
+          </div>
+          <p class="fragment tc muted small">In practice we often <em>decay</em> $\eta$ over time, or let an adaptive optimizer adjust it (later this lecture).</p>
+          <aside class="notes">The Goldilocks slide. Too small wastes compute; too large bounces or explodes
+          (loss → NaN, the classic beginner symptom). Schedules (step decay, cosine, warmup) and adaptive
+          methods (Adam) reduce the pain. A "loss exploded to NaN" anecdote lands well here.</aside>
+        </section>
+
+        <!-- ===================== BATCH / SGD ===================== -->
+        <section>
+          <h2>How much data per step? SGD</h2>
+          <p>The true gradient sums over <em>all</em> $N$ examples — expensive when $N$ is millions. Instead, estimate it from a small random <strong>mini-batch</strong>:</p>
+          <div class="cols small">
+            <div class="col box note"><span class="lbl">Batch GD</span><p>All $N$ examples per step. Accurate gradient, but slow &amp; memory-hungry.</p></div>
+            <div class="col box key"><span class="lbl">Mini-batch SGD</span><p>A random subset (e.g. 32&ndash;512) per step. Noisy but fast — the standard.</p></div>
+            <div class="col box note"><span class="lbl">Stochastic GD</span><p>One example per step. Very noisy; rarely used pure.</p></div>
+          </div>
+          <p class="fragment tc small">The noise is a feature: it&rsquo;s cheap, and it can help <em>escape</em> bad spots in the landscape.</p>
+          <aside class="notes">Stochastic Gradient Descent. The mini-batch gradient is an unbiased estimate of
+          the full gradient. Counterintuitive but true: the noise helps — it jiggles you out of sharp/poor
+          minima and acts as mild regularization. Batch size trades gradient quality vs. compute, and
+          interacts with the learning rate.</aside>
+        </section>
+
+        <!-- ===================== VOCAB ===================== -->
+        <section>
+          <h2>Vocabulary: epochs, iterations, batches</h2>
+          <div class="grid grid-3">
+            <div class="card"><h3 class="accent">Batch size</h3><p>How many examples in one gradient step (e.g. 64).</p></div>
+            <div class="card"><h3 class="accent">Iteration</h3><p>One parameter update — one mini-batch processed.</p></div>
+            <div class="card"><h3 class="accent">Epoch</h3><p>One full pass through the entire training set.</p></div>
+          </div>
+          <p class="fragment tc small muted" style="margin-top:.5em">1M examples, batch size 100 → 10,000 iterations per epoch. Training runs for many epochs.</p>
+          <aside class="notes">These three trip up beginners constantly. Iterations per epoch = N / batch size.
+          Training large models = many epochs (or, for LLMs, often <em>less</em> than one epoch over a
+          gigantic corpus). Quick mental-math check with the class.</aside>
+        </section>
+
+        <!-- ===================== THE CHALLENGE ===================== -->
+        <section>
+          <h2>The hard part: getting the gradient</h2>
+          <p>We need $\dfrac{\partial J}{\partial w}$ for <strong>every</strong> weight $w$ — possibly billions of them.</p>
+          <p class="fragment">Finite differences, $\frac{J(w+h)-J(w)}{h}$, one weight at a time, would need a full forward pass <em>per weight</em>. Hopeless.</p>
+          <div class="fragment box key"><span class="lbl">The breakthrough (1986)</span>
+            <p class="small"><strong>Backpropagation</strong> computes <em>all</em> the partial derivatives in a single backward pass — about as cheap as one forward pass.</p></div>
+          <aside class="notes">Frame backprop as the algorithm that made deep learning feasible. Finite differences:
+          billions of weights × a forward pass each = absurd. Backprop gets the entire gradient for ~2× the
+          cost of one forward pass, regardless of parameter count. That efficiency is the whole game.</aside>
+        </section>
+
+        <!-- ===================== CHAIN RULE ===================== -->
+        <section>
+          <h2>The engine: the chain rule</h2>
+          <p>The loss depends on a weight only <em>through</em> a chain of intermediate quantities. The chain rule multiplies the local rates along that chain:</p>
+          <p class="tc"><span class="eqbox big">$\displaystyle \frac{\partial J}{\partial w} = \frac{\partial J}{\partial a}\cdot\frac{\partial a}{\partial z}\cdot\frac{\partial z}{\partial w}$</span></p>
+          <p class="fragment">A network is a deep composition of functions — so its derivatives are deep products of simple, local derivatives.</p>
+          <p class="fragment muted small">Backprop = the chain rule applied systematically, reusing shared sub-results.</p>
+          <aside class="notes">This is the entire mathematical content of backprop — the rest is bookkeeping.
+          Each factor is a <em>local</em> derivative that's trivial to write down (derivative of a matmul, of
+          σ, etc.). The cleverness is the order of multiplication and caching shared pieces (next slides).</aside>
+        </section>
+
+        <!-- ===================== COMPUTATIONAL GRAPH ===================== -->
+        <section>
+          <h2>The computational graph</h2>
+          <p>Represent the computation as a graph: nodes are operations, edges carry values forward.</p>
+          <svg viewBox="0 0 760 150" width="92%" aria-label="computational graph forward and backward">
+            <defs><marker id="fwd" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#5b54e6"/></marker>
+              <marker id="bwd" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#f0883e"/></marker></defs>
+            <g font-family="Georgia,'Times New Roman','STIX Two Math',serif" font-style="italic" font-size="14" text-anchor="middle">
+              <circle cx="50"  cy="60" r="26" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/><text x="50"  y="66" font-size="18" fill="#3a33b8">x</text>
+              <circle cx="220" cy="60" r="34" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/><text x="220" y="65" font-size="14" fill="#3a33b8">z = Wx+b</text>
+              <circle cx="400" cy="60" r="30" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-width="2"/><text x="400" y="65" font-size="15" fill="#0a8d80">a = σ(z)</text>
+              <circle cx="570" cy="60" r="26" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-width="2"/><text x="570" y="67" font-size="18" fill="#0a8d80">ŷ</text>
+              <circle cx="710" cy="60" r="26" fill="rgba(240,136,62,.14)" stroke="#f0883e" stroke-width="2"/><text x="710" y="67" font-size="20" fill="#c96a25">ℒ</text>
+            </g>
+            <g stroke="#5b54e6" stroke-width="2.5" marker-end="url(#fwd)" fill="none">
+              <line x1="78" y1="52" x2="183" y2="52"/><line x1="256" y1="52" x2="367" y2="52"/><line x1="432" y1="52" x2="541" y2="52"/><line x1="598" y1="52" x2="681" y2="52"/>
+            </g>
+            <g stroke="#f0883e" stroke-width="2" marker-end="url(#bwd)" fill="none" stroke-dasharray="6 4">
+              <line x1="684" y1="92" x2="598" y2="92"/><line x1="544" y1="92" x2="428" y2="92"/><line x1="372" y1="92" x2="246" y2="92"/><line x1="192" y1="92" x2="76" y2="92"/>
+            </g>
+            <text x="380" y="22" text-anchor="middle" font-size="13" fill="#5b54e6" font-weight="600" font-family="'Inter',sans-serif">forward: compute values &rarr;</text>
+            <text x="380" y="125" text-anchor="middle" font-size="13" fill="#c96a25" font-weight="600" font-family="'Inter',sans-serif">&larr; backward: compute gradients</text>
+          </svg>
+          <aside class="notes">The graph is the data structure every framework (PyTorch, JAX, TensorFlow) builds.
+          Forward: flow values left→right, caching each node's output. Backward: flow gradients right→left,
+          each node turning the gradient of its output into the gradient of its inputs. This picture IS backprop.</aside>
+        </section>
+
+        <!-- ===================== BACKPROP IDEA ===================== -->
+        <section>
+          <h2>Backpropagation: the idea</h2>
+          <div class="cols top">
+            <div class="col box def"><span class="lbl">Forward pass</span>
+              <p class="small">Run the input through the network, computing &amp; <strong>storing</strong> each intermediate value $z,a,\dots$</p></div>
+            <div class="col box key"><span class="lbl">Backward pass</span>
+              <p class="small">Start from the loss; propagate the gradient <strong>backward</strong>, multiplying by each layer&rsquo;s local derivative (chain rule).</p></div>
+          </div>
+          <p class="fragment">Each layer receives &ldquo;how much the loss cares about my output,&rdquo; and passes back &ldquo;how much it cares about my input&rdquo; — plus the gradient for its own weights.</p>
+          <p class="fragment tc accent small">Compute once, reuse everywhere: shared sub-derivatives aren&rsquo;t recomputed.</p>
+          <aside class="notes">Emphasize the two-pass structure and the caching. The reason it's cheap: a quantity
+          used by many downstream paths has its gradient computed once and summed. This dynamic-programming
+          reuse is exactly what naive chain-rule expansion would miss. Let's make it concrete next.</aside>
+        </section>
+
+        <!-- ===================== WORKED EXAMPLE SETUP ===================== -->
+        <section>
+          <h2>Worked example: a tiny network</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 300 210" width="100%" aria-label="2-2-1 network">
+                <g stroke="#9aa3bd" stroke-width="1.5">
+                  <line x1="50" y1="65" x2="150" y2="65"/><line x1="50" y1="65" x2="150" y2="135"/>
+                  <line x1="50" y1="135" x2="150" y2="65"/><line x1="50" y1="135" x2="150" y2="135"/>
+                  <line x1="150" y1="65" x2="250" y2="100"/><line x1="150" y1="135" x2="250" y2="100"/>
+                </g>
+                <g font-family="Georgia,'Times New Roman',serif" font-style="italic" font-size="16" fill="#1b2238" text-anchor="middle">
+                  <circle cx="50" cy="65" r="18" fill="#e7e5fb" stroke="#5b54e6" stroke-width="2"/><text x="50" y="70">x<tspan font-size="11" dy="3">1</tspan></text>
+                  <circle cx="50" cy="135" r="18" fill="#e7e5fb" stroke="#5b54e6" stroke-width="2"/><text x="50" y="140">x<tspan font-size="11" dy="3">2</tspan></text>
+                  <circle cx="150" cy="65" r="18" fill="#d4f3ee" stroke="#0fb8a6" stroke-width="2"/><text x="150" y="70">h<tspan font-size="11" dy="3">1</tspan></text>
+                  <circle cx="150" cy="135" r="18" fill="#d4f3ee" stroke="#0fb8a6" stroke-width="2"/><text x="150" y="140">h<tspan font-size="11" dy="3">2</tspan></text>
+                  <circle cx="250" cy="100" r="18" fill="#fce0cd" stroke="#f0883e" stroke-width="2"/><text x="250" y="105">o</text>
+                </g>
+                <g font-family="'Inter',sans-serif" font-size="10.5" fill="#8b93ad" text-anchor="middle">
+                  <text x="50" y="200">inputs</text><text x="150" y="200">hidden</text><text x="250" y="200">output</text>
+                </g>
+              </svg>
+            </div>
+            <div class="col small">
+              <p>2 inputs &rarr; 2 hidden &rarr; 1 output, activation $\sigma$ (say $\tanh$), no biases for brevity:</p>
+              <p class="tc"><span class="eqbox">$\begin{aligned}h_1 &= \sigma(w_{11}x_1 + w_{12}x_2)\\ h_2 &= \sigma(w_{21}x_1 + w_{22}x_2)\\ o &= \sigma(v_1 h_1 + v_2 h_2)\end{aligned}$</span></p>
+            </div>
+          </div>
+          <p class="fragment tc small">Loss for one example with target $t$: &nbsp; $\mathcal{L} = \tfrac{1}{2}(o-t)^2.$</p>
+          <aside class="notes">This is the example from my Physics 427 ML lecture, cleaned up. The ½ in the loss
+          makes the derivative (o−t) with no stray factor of 2. Walk the network forward verbally first, then
+          differentiate. Keep w's = first layer, v's = output layer to reduce subscript soup.</aside>
+        </section>
+
+        <!-- ===================== WORKED EXAMPLE BACKWARD 1 ===================== -->
+        <section>
+          <h2>Worked example: gradients (output layer)</h2>
+          <p>Define the output pre-activation $s = v_1 h_1 + v_2 h_2$, so $o=\sigma(s)$. By the chain rule:</p>
+          <p class="tc"><span class="eqbox">$\displaystyle \frac{\partial \mathcal{L}}{\partial v_1} = \underbrace{\frac{\partial \mathcal{L}}{\partial o}}_{(o-t)}\cdot\underbrace{\frac{\partial o}{\partial s}}_{\sigma'(s)}\cdot\underbrace{\frac{\partial s}{\partial v_1}}_{h_1} = (o-t)\,\sigma'(s)\,h_1$</span></p>
+          <p class="fragment">Define the reusable <strong>output error signal</strong> $\;\delta_o \equiv (o-t)\,\sigma'(s).$ Then</p>
+          <p class="fragment tc"><span class="eqbox">$\dfrac{\partial \mathcal{L}}{\partial v_1} = \delta_o\, h_1, \qquad \dfrac{\partial \mathcal{L}}{\partial v_2} = \delta_o\, h_2$</span></p>
+          <aside class="notes">Introduce the δ ("error signal") notation — this is the crux of why backprop is
+          efficient. δ_o is computed once and reused for every weight feeding the output node. Note the clean
+          pattern: ∂L/∂(weight) = (error signal at the downstream node) × (activation at the upstream node).</aside>
+        </section>
+
+        <!-- ===================== WORKED EXAMPLE BACKWARD 2 ===================== -->
+        <section>
+          <h2>Worked example: gradients (hidden layer)</h2>
+          <p>For an earlier weight $w_{11}$, the influence flows through $h_1$ and then $o$. Reusing $\delta_o$:</p>
+          <p class="tc tiny"><span class="eqbox">$\displaystyle \frac{\partial \mathcal{L}}{\partial w_{11}} = \underbrace{\delta_o\, v_1}_{\text{error at }h_1}\cdot\, \sigma'(r_1)\cdot\, x_1, \qquad r_1 = w_{11}x_1 + w_{12}x_2$</span></p>
+          <p class="fragment">i.e. the error signal at $h_1$ is $\;\delta_{h_1} = \delta_o\, v_1\, \sigma'(r_1)$, and $\dfrac{\partial \mathcal{L}}{\partial w_{11}} = \delta_{h_1}\, x_1.$</p>
+          <div class="fragment box key"><span class="lbl">The pattern</span>
+            <p class="small">Errors <strong>propagate backward</strong>: $\delta$ at a layer is built from the $\delta$ of the next layer, scaled by the connecting weights and the local $\sigma'$. Same formula at every layer.</p></div>
+          <aside class="notes">Here's the "back-propagation" made literal: the hidden error δ_h is the output error
+          δ_o pushed back through the weight v_1 and the local slope σ'(r_1). The recursion δ^(ℓ) ← (W^(ℓ+1))ᵀ
+          δ^(ℓ+1) ⊙ σ'(z^(ℓ)) is the whole algorithm. Same rule, every layer — that uniformity is what makes
+          it programmable once and reused for any architecture.</aside>
+        </section>
+
+        <!-- ===================== AUTODIFF ===================== -->
+        <section>
+          <h2>Automatic differentiation</h2>
+          <p>You never derive these by hand. Frameworks build the computational graph as you write the forward pass, then differentiate it <strong>automatically</strong>.</p>
+          <pre><code class="language-python" data-trim data-noescape>
+import torch
+
+x = torch.tensor([1.0, 2.0], requires_grad=True)
+y = (x ** 2).sum()      # forward pass: builds the graph
+y.backward()            # backward pass: backprop
+print(x.grad)           # dy/dx = [2.0, 4.0]  — exact, automatic
+          </code></pre>
+          <p class="fragment tc small muted">This is <em>autodiff</em>: exact derivatives (not finite-difference approximations), computed by applying the chain rule through the recorded operations.</p>
+          <aside class="notes">Demystify "magic." Autodiff is NOT symbolic math and NOT finite differences — it's
+          the chain rule executed over the recorded op graph, giving exact gradients to machine precision.
+          Every neuron, attention head, etc. is just more nodes in this graph. PyTorch's .backward() is
+          literally the backward pass we just did by hand, generalized.</aside>
+        </section>
+
+        <!-- ===================== FORWARD VS REVERSE MODE ===================== -->
+        <section>
+          <h2>Why <em>reverse</em>-mode autodiff?</h2>
+          <div class="cols small">
+            <div class="col box note"><span class="lbl">Forward mode</span>
+              <p>Propagates derivatives input→output. Cheap when there are <strong>few inputs</strong>, many outputs.</p></div>
+            <div class="col box key"><span class="lbl">Reverse mode (backprop)</span>
+              <p>Propagates output→input. Cheap when there are <strong>many inputs</strong>, few outputs.</p></div>
+          </div>
+          <p class="fragment">Training has <strong>millions of inputs</strong> (the weights) and <strong>one output</strong> (the scalar loss). Reverse mode wins overwhelmingly.</p>
+          <p class="fragment muted small tc">One backward pass yields the gradient w.r.t. <em>all</em> parameters at once.</p>
+          <aside class="notes">The deep reason backprop = reverse-mode autodiff is the right tool: cost of reverse
+          mode scales with the number of outputs (here, 1), not inputs (here, billions). Forward mode would
+          need a pass per parameter. This input/output asymmetry is why ML uses reverse mode universally.</aside>
+        </section>
+
+        <!-- ===================== VANISHING GRADIENTS ===================== -->
+        <section>
+          <h2>A pitfall: vanishing &amp; exploding gradients</h2>
+          <p>Backprop <em>multiplies</em> many local derivatives. In a deep net, products of small numbers $\to 0$; products of large numbers $\to \infty$.</p>
+          <div class="cols">
+            <div class="col tc">
+              <svg viewBox="0 0 200 120" width="90%" aria-label="sigmoid saturation"><line x1="10" y1="100" x2="190" y2="100" stroke="#dfe3f2"/><line x1="100" y1="110" x2="100" y2="15" stroke="#dfe3f2"/><polyline points="12,99.8 26.7,99.4 41.3,98.5 56,96 70.7,90 85.3,77.4 100,58 114.7,38.6 129.3,26 144,20 158.7,17.5 173.3,16.6 188,16.2" fill="none" stroke="#5b54e6" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>
+                <text x="34" y="92" font-size="10" fill="#d8475a" font-family="'Inter',sans-serif">flat</text><text x="150" y="30" font-size="10" fill="#d8475a" font-family="'Inter',sans-serif">flat</text></svg>
+              <p class="small">Sigmoid saturates → $\sigma'\approx 0$</p>
+            </div>
+            <div class="col small">
+              <p>Where the activation is flat, the local derivative is tiny, and gradients <strong>vanish</strong> — early layers stop learning.</p>
+              <p class="fragment"><strong>Fixes:</strong> ReLU (slope 1 when active), careful initialization, normalization, residual connections.</p>
+            </div>
+          </div>
+          <aside class="notes">This is why sigmoid/tanh fell out of favor for deep hidden layers and why ReLU
+          matters. Exploding gradients are handled by gradient clipping. Residual/skip connections (ResNets,
+          and later the transformer) are the structural fix that made very deep nets trainable.</aside>
+        </section>
+
+        <!-- ===================== INITIALIZATION ===================== -->
+        <section>
+          <h2>Starting point matters: initialization</h2>
+          <p>Where do the weights begin? Not all zeros (every neuron would stay identical), and not too large (gradients explode) or too small (they vanish).</p>
+          <div class="box def"><span class="lbl">Modern schemes — Xavier / He initialization</span>
+            <p class="small">Scale initial random weights by $\sim 1/\sqrt{n_\text{in}}$ so that signal variance is preserved layer-to-layer. Keeps gradients healthy at the start of training.</p></div>
+          <p class="fragment tc muted small">A good initialization can be the difference between a network that trains and one that doesn&rsquo;t.</p>
+          <aside class="notes">Symmetry breaking: identical weights → identical gradients → neurons never
+          differentiate, so we use small random values. Xavier (tanh) / He (ReLU) pick the variance so
+          activations neither blow up nor die as depth increases. Mostly automatic in frameworks now, but
+          worth knowing it's a deliberate choice, not an afterthought.</aside>
+        </section>
+
+        <!-- ===================== OPTIMIZERS: MOMENTUM ===================== -->
+        <section>
+          <h2>Smarter descent: momentum</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 240 170" width="100%" aria-label="momentum vs sgd in ravine">
+                <ellipse cx="120" cy="90" rx="105" ry="45" fill="none" stroke="#dfe3f2" stroke-width="2"/>
+                <ellipse cx="120" cy="90" rx="70" ry="28" fill="none" stroke="#dfe3f2" stroke-width="2"/>
+                <ellipse cx="120" cy="90" rx="35" ry="13" fill="none" stroke="#dfe3f2" stroke-width="2"/>
+                <!-- sgd zigzag -->
+                <path d="M30,60 L55,120 L80,68 L105,112 L125,80 L120,90" fill="none" stroke="#d8475a" stroke-width="2"/>
+                <!-- momentum smooth -->
+                <path d="M30,118 C70,108 100,96 120,90" fill="none" stroke="#1f9d6b" stroke-width="2.5"/>
+                <text x="40" y="50" font-size="10" fill="#d8475a">plain SGD</text>
+                <text x="35" y="140" font-size="10" fill="#1f9d6b">with momentum</text>
+              </svg>
+            </div>
+            <div class="col">
+              <p>Plain SGD zig-zags across narrow valleys. <strong>Momentum</strong> accumulates a running velocity, smoothing the path and accelerating along consistent directions.</p>
+              <p class="fragment tc small"><span class="eqbox">$v \leftarrow \beta v - \eta\nabla J,\quad \theta \leftarrow \theta + v$</span></p>
+            </div>
+          </div>
+          <aside class="notes">The heavy-ball analogy: a ball rolling downhill builds speed and rolls through
+          small bumps and along ravines instead of bouncing wall to wall. β≈0.9 typically. Momentum both
+          speeds convergence and damps the oscillations SGD suffers in ill-conditioned valleys.</aside>
+        </section>
+
+        <!-- ===================== ADAPTIVE / ADAM ===================== -->
+        <section>
+          <h2>Adaptive learning rates: RMSProp &amp; Adam</h2>
+          <p>Different parameters may need different step sizes. Adaptive methods give each weight its <em>own</em> effective learning rate, scaled by its recent gradient history.</p>
+          <div class="cols small">
+            <div class="col box def"><span class="lbl">RMSProp</span><p>Divide each step by a running root-mean-square of that weight&rsquo;s gradients.</p></div>
+            <div class="col box key"><span class="lbl">Adam</span><p>Momentum <em>and</em> RMSProp combined. The default optimizer for most deep learning today.</p></div>
+          </div>
+          <p class="fragment muted small tc">Adam usually &ldquo;just works&rdquo; with little tuning — which is a big reason deep learning became accessible.</p>
+          <aside class="notes">Adam = Adaptive Moment estimation (Kingma & Ba, 2014). Keeps running estimates of
+          the 1st moment (mean → momentum) and 2nd moment (variance → per-parameter scaling). Its robustness
+          to hyperparameters made training big models far less of a black art. Mention AdamW (decoupled weight
+          decay) as the current LLM default if asked.</aside>
+        </section>
+
+        <!-- ===================== OPTIMIZER COMPARISON ===================== -->
+        <section>
+          <h2>Optimizers, visually</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 260 200" width="100%" aria-label="optimizer paths on contour">
+                <g fill="none" stroke="#dfe3f2" stroke-width="1.6">
+                  <ellipse cx="170" cy="110" rx="80" ry="60"/><ellipse cx="170" cy="110" rx="55" ry="41"/><ellipse cx="170" cy="110" rx="32" ry="24"/><ellipse cx="170" cy="110" rx="12" ry="9"/>
+                </g>
+                <path d="M30,40 L50,90 L40,60 L70,110 L60,85 L95,125 L120,108 L150,114 L170,110" fill="none" stroke="#d8475a" stroke-width="2"/>
+                <path d="M30,40 C70,80 120,120 170,110" fill="none" stroke="#1f9d6b" stroke-width="2.5"/>
+                <path d="M30,40 C90,60 130,118 170,110" fill="none" stroke="#5b54e6" stroke-width="2.5"/>
+                <circle cx="170" cy="110" r="4" fill="#1b2238"/>
+                <g font-size="10"><text x="20" y="36" fill="#1b2238">start</text>
+                  <text x="30" y="170" fill="#d8475a">SGD</text><text x="95" y="185" fill="#1f9d6b">Momentum</text><text x="170" y="185" fill="#5b54e6">Adam</text></g>
+              </svg>
+            </div>
+            <div class="col small">
+              <p>All descend the same loss contours; better optimizers take <strong>straighter, faster</strong> routes to the minimum.</p>
+              <p class="fragment muted">No optimizer fixes a bad learning rate, bad data, or a bad model — they make a good setup converge faster.</p>
+            </div>
+          </div>
+          <aside class="notes">Don't oversell optimizers as magic — they accelerate convergence; they don't change
+          what's representable or fix garbage data. Practical default: Adam(W) + a learning-rate schedule with
+          warmup. Some still use SGD+momentum for vision when they want the best final accuracy and have time
+          to tune.</aside>
+        </section>
+
+        <!-- ===================== NORMALIZATION ===================== -->
+        <section>
+          <h2>Helping training: normalization</h2>
+          <p>Normalize the activations inside the network (zero mean, unit variance) so each layer sees well-scaled inputs.</p>
+          <div class="cols small">
+            <div class="col box def"><span class="lbl">Batch norm</span><p>Normalize across the examples in a mini-batch. Common in vision (CNNs).</p></div>
+            <div class="col box def"><span class="lbl">Layer norm</span><p>Normalize across features within one example. The standard in transformers.</p></div>
+          </div>
+          <p class="fragment tc small muted">Effect: faster, more stable training and less sensitivity to initialization &amp; learning rate.</p>
+          <aside class="notes">Normalization keeps the "internal" signal distribution stable as weights change,
+          which smooths the loss landscape and lets you use bigger learning rates. Batch norm revolutionized
+          CNN training (2015); layer norm is the transformer's choice because it doesn't depend on batch
+          statistics. Just flag layer norm now — it's the normalization used in transformers.</aside>
+        </section>
+
+        <!-- ===================== REGULARIZATION DL ===================== -->
+        <section>
+          <h2>Fighting overfitting in deep nets</h2>
+          <p>Big networks have enormous capacity and can memorize the training data — the overfitting problem again. Key tools:</p>
+          <div class="grid grid-3">
+            <div class="card"><h3 class="accent">Weight decay</h3><p>An L2 penalty on the weights (a.k.a. ridge regularization).</p></div>
+            <div class="card"><h3 class="accent">Dropout</h3><p>Randomly switch off neurons during training so the net can&rsquo;t rely on any one.</p></div>
+            <div class="card"><h3 class="accent">Early stopping</h3><p>Stop when validation loss starts rising — before it overfits.</p></div>
+          </div>
+          <p class="fragment tc small muted" style="margin-top:.4em">Also huge: <strong>more data</strong> and <strong>data augmentation</strong> (flips, crops, noise).</p>
+          <aside class="notes">Dropout (Hinton, 2014) ≈ training an ensemble of sub-networks that share weights;
+          it's switched off at test time. Early stopping is the cheapest, most-used regularizer. But the single
+          most reliable cure for overfitting is more (or augmented) data.</aside>
+        </section>
+
+        <!-- ===================== TRAINING LOOP ===================== -->
+        <section>
+          <h2>Putting it together: the training loop</h2>
+          <pre><code class="language-python" data-trim data-noescape>
+for epoch in range(num_epochs):
+    for x_batch, y_batch in data_loader:      # mini-batches
+        y_hat = model(x_batch)                # 1. forward pass
+        loss  = loss_fn(y_hat, y_batch)       # 2. compute loss
+        loss.backward()                       # 3. backprop -> gradients
+        optimizer.step()                      # 4. update weights (e.g. Adam)
+        optimizer.zero_grad()                 # 5. reset for next batch
+    validate(model)                           # check generalization
+          </code></pre>
+          <p class="fragment tc small muted">Every deep model on Earth — from a tiny MLP to GPT — is trained by some version of this loop.</p>
+          <aside class="notes">This five-line loop is the universal skeleton. Map each line to a concept:
+          forward pass, loss, backward (backprop), optimizer step, zero_grad (gradients accumulate by default —
+          forgetting this is the classic bug). Validation checks generalization. Even the largest models train
+          with this exact loop, just at colossal scale.</aside>
+        </section>
+
+        <!-- ===================== PITFALLS ===================== -->
+        <section>
+          <h2>What goes wrong in practice</h2>
+          <div class="grid grid-2">
+            <div class="card"><h3 class="amber" style="color:#d8475a">Loss is NaN</h3><p>Learning rate too high, or numerical blow-up. Lower $\eta$; clip gradients.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Loss won&rsquo;t go down</h3><p>$\eta$ too low, bad init, or a bug. Check on a tiny dataset first.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Great train, poor test</h3><p>Overfitting. Regularize, get more data, simplify.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Poor train &amp; test</h3><p>Underfitting. Bigger model, train longer, better features.</p></div>
+          </div>
+          <aside class="notes">A practical debugging checklist students will actually use. The single best
+          first test: overfit a tiny batch (say 10 examples) on purpose — if the model can't drive that loss
+          to ~0, you have a bug, not a learning problem. Diagnosing via the train/test gap is the
+          underfitting-vs-overfitting distinction in action.</aside>
+        </section>
+
+        <!-- ===================== RECAP ===================== -->
+        <section>
+          <h2>Lectures 2&ndash;3 — takeaways</h2>
+          <ul>
+            <li class="fragment">Training = minimize $J(\theta)$ by stepping along $-\nabla_\theta J$ with learning rate $\eta$.</li>
+            <li class="fragment"><strong>Backpropagation</strong> = the chain rule over the computational graph; gets <em>all</em> gradients in one backward pass.</li>
+            <li class="fragment"><strong>Autodiff</strong> does this for us automatically and exactly.</li>
+            <li class="fragment">Make it work: <strong>mini-batch SGD</strong>, good <strong>init</strong>, <strong>Adam</strong>, <strong>normalization</strong>, <strong>regularization</strong>.</li>
+            <li class="fragment">It&rsquo;s all the same five-line loop, whatever the model — a model, a loss, and an optimizer, scaled up.</li>
+          </ul>
+          <p class="fragment tc accent" style="margin-top:.3em">These same ideas scale to billions of parameters and, fed on language, become today&rsquo;s <strong>large language models</strong>.</p>
+          <aside class="notes">Close the neural-net arc. The punchline: nothing in the recipe changes — even an
+          LLM is this exact machinery (forward, loss, backprop, Adam) at enormous scale, on a clever
+          architecture trained to predict the next token.</aside>
+        </section>
+
+        <!-- ===================== END ===================== -->
+        <section class="divider" data-state="notitlefooter">
+          <div class="num">End of Lecture 3</div>
+          <h2 class="plain">Questions?</h2>
+          <p class="tc muted">Thanks!</p>
+        </section>
+
+      </div>
+    </div>
+
+    <div class="footer">AI Bootcamp &nbsp;&middot;&nbsp; <b>Lecture 3</b> &nbsp;&middot;&nbsp; Neural Networks II — How Training Works</div>
+
+    <script src="../dist/reveal.js"></script>
+    <script src="../plugin/math/math.js"></script>
+    <script src="../plugin/notes/notes.js"></script>
+    <script src="../plugin/markdown/markdown.js"></script>
+    <script src="../plugin/highlight/highlight.js"></script>
+    <script>
+      Reveal.initialize({
+        width: 1280, height: 720, margin: 0.04, center: true, hash: true,
+        transition: "fade", slideNumber: "c/t",
+        plugins: [ RevealMarkdown, RevealHighlight, RevealNotes, RevealMath ],
+        math: {
+          mathjax: 'https://cdn.jsdelivr.net/gh/mathjax/mathjax@2.7.8/MathJax.js',
+          config: 'TeX-AMS_HTML-full',
+          TeX: { Macros: { RR: "{\\bf R}" } }
+        }
+      });
+      Reveal.on('slidechanged', e => {
+        const hide = e.currentSlide.getAttribute('data-state') === 'notitlefooter';
+        document.querySelector('.footer').style.display = hide ? 'none' : 'block';
+      });
+      Reveal.on('ready', e => {
+        const hide = e.currentSlide.getAttribute('data-state') === 'notitlefooter';
+        document.querySelector('.footer').style.display = hide ? 'none' : 'block';
+      });
+    </script>
+  </body>
+</html>
