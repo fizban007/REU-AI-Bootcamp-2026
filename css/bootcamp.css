@@ -110,6 +110,7 @@
 .reveal pre {
   width: 92%;
   margin: 0.6em auto;
+  text-align: left;
   font-size: 0.5em;
   box-shadow: 0 8px 30px rgba(27,34,56,0.10);
   border-radius: 12px;
@@ -245,6 +246,22 @@ svg { max-width: 100%; height: auto; }
 .title-rule { height: 5px; width: 6em; margin: 0.8em auto; border-radius: 5px;
   background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
 
+/* The title's gradient-clipped text renders transparent in PDF/print export —
+   Chrome doesn't paint background-clip:text fills when printing — so fall back
+   to a solid, on-brand color. Covers reveal's ?print-pdf path and plain print. */
+.print-pdf .title-slide h1 {
+  background: none;
+  -webkit-text-fill-color: var(--accent);
+  color: var(--accent);
+}
+@media print {
+  .title-slide h1 {
+    background: none;
+    -webkit-text-fill-color: var(--accent);
+    color: var(--accent);
+  }
+}
+
 .divider { text-align: center !important; }
 .divider .num {
   font-family: var(--r-heading-font); font-weight: 700;
@@ -273,3 +290,35 @@ svg { max-width: 100%; height: auto; }
 /* fragment that highlights instead of fades */
 .reveal .fragment.hl { opacity: 1; visibility: inherit; }
 .reveal .fragment.hl.visible { color: var(--accent); }
+
+/* =========================================================
+   Orientation helpers (Lecture 0)
+   ========================================================= */
+
+/* big stat number */
+.reveal .statnum {
+  font-family: var(--r-heading-font);
+  font-weight: 700; font-size: 2.6em; line-height: 1;
+  color: var(--accent);
+}
+
+/* simple table */
+.reveal table { margin: 0.5em auto; border-collapse: collapse; width: 92%; font-size: 0.82em; }
+.reveal table th, .reveal table td {
+  text-align: left; padding: 0.45em 0.75em; border-bottom: 1px solid var(--line);
+}
+.reveal table th {
+  font-family: var(--r-heading-font); font-weight: 700; font-size: 0.78em;
+  letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-soft);
+  border-bottom: 2px solid var(--accent);
+}
+.reveal table tr:last-child td { border-bottom: none; }
+
+/* editable placeholder — replace before presenting.
+   Find every one of them by searching the file for: class="fill" */
+.reveal .fill {
+  background: rgba(240,136,62,0.16);
+  border-bottom: 1.5px dashed var(--accent-3);
+  border-radius: 4px; padding: 0 0.22em;
+  color: var(--ink); font-style: normal;
+}

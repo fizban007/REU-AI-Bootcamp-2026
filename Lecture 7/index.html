@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>AI Bootcamp · Lecture 7 — LLMs &amp; Agents</title>
+    <link rel="stylesheet" href="../dist/reset.css">
+    <link rel="stylesheet" href="../dist/reveal.css">
+    <link rel="stylesheet" href="../css/bootcamp.css" id="theme">
+    <link rel="stylesheet" href="../plugin/highlight/monokai.css" id="highlight-theme">
+  </head>
+  <body>
+    <div class="reveal">
+      <div class="slides">
+
+        <!-- ===================== TITLE ===================== -->
+        <section class="title-slide" data-state="notitlefooter">
+          <div class="kicker">WashU REU AI Bootcamp &middot; June 2026</div>
+          <h1>Large Language Models<br>&amp; AI Agents</h1>
+          <div class="title-rule"></div>
+          <div class="byline">
+            <p class="name">Alex Chen</p>
+            <p>Department of Physics &middot; Washington University in St. Louis</p>
+            <p class="faint">Lecture 7</p>
+          </div>
+          <aside class="notes">Self-contained capstone (it follows the guest lectures, so don't assume my earlier
+          ones are fresh). Goal: a true mental model of how an LLM works, then how we wrap it into an agent,
+          then where the frontier is. Recurring anchor: an LLM is a neural net trained by the same
+          model + loss + optimizer recipe, at scale.</aside>
+        </section>
+
+        <!-- ===================== JOURNEY RECAP ===================== -->
+        <section>
+          <h2>How we got to language models</h2>
+          <svg viewBox="0 0 900 70" width="92%" aria-label="course arc">
+            <defs><marker id="ar4" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8b93ad"/></marker></defs>
+            <g font-family="Space Grotesk" font-weight="600" font-size="15" text-anchor="middle">
+              <rect x="5"   y="18" width="180" height="40" rx="10" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/><text x="95"  y="43" fill="#3a33b8">learn from data</text>
+              <rect x="240" y="18" width="180" height="40" rx="10" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-width="2"/><text x="330" y="43" fill="#0a8d80">neural networks</text>
+              <rect x="475" y="18" width="180" height="40" rx="10" fill="rgba(240,136,62,.14)" stroke="#f0883e" stroke-width="2"/><text x="565" y="43" fill="#c96a25">train by backprop</text>
+              <rect x="710" y="18" width="185" height="40" rx="10" fill="rgba(228,80,154,.12)" stroke="#e4509a" stroke-width="2"/><text x="802" y="43" fill="#b83576">language &amp; agents</text>
+            </g>
+            <g stroke="#8b93ad" stroke-width="2" marker-end="url(#ar4)" fill="none">
+              <line x1="187" y1="38" x2="236" y2="38"/><line x1="422" y1="38" x2="471" y2="38"/><line x1="657" y1="38" x2="706" y2="38"/>
+            </g>
+          </svg>
+          <p class="fragment tc" style="margin-top:.5em">The claim for today: an LLM is just a <strong>neural network</strong> trained by the familiar recipe — a <em>model</em>, a <em>loss</em>, an <em>optimizer</em> — at staggering <strong>scale</strong>, on a clever architecture, with a clever objective.</p>
+          <aside class="notes">Nothing magical is about to happen — it's a transformer (a neural net), next-token
+          prediction (a loss), Adam (an optimizer), trained on the internet. The three genuinely new ideas:
+          tokenization, attention/transformers, and the training pipeline. Then agents.</aside>
+        </section>
+
+        <!-- ===================== WHY LANGUAGE HARD ===================== -->
+        <section>
+          <h2>Why is language hard for a machine?</h2>
+          <div class="grid grid-3">
+            <div class="card"><h3 class="accent">Sequential</h3><p>Meaning depends on order. &ldquo;Dog bites man&rdquo; &ne; &ldquo;man bites dog.&rdquo;</p></div>
+            <div class="card"><h3 class="accent">Long-range</h3><p>A word can hinge on context from far earlier in the passage.</p></div>
+            <div class="card"><h3 class="accent">Ambiguous</h3><p>&ldquo;I saw her duck&rdquo; — needs context to resolve.</p></div>
+          </div>
+          <p class="fragment tc" style="margin-top:.5em">We need a model that handles <strong>variable-length sequences</strong> and lets any word <strong>attend to any other</strong>.</p>
+          <aside class="notes">Set up the requirements the transformer will satisfy. An ordinary feed-forward net
+          takes a fixed-size input and treats features independently — wrong for language. Attention is
+          precisely the mechanism for "any word looks at any other word," with no fixed distance limit.</aside>
+        </section>
+
+        <!-- ===================== NEXT TOKEN PREDICTION ===================== -->
+        <section>
+          <h2>The core task: predict the next token</h2>
+          <p>An LLM does one thing: given some text, output a probability distribution over what comes next.</p>
+          <div class="cols">
+            <div class="col">
+              <p class="tc" style="font-size:.85em">&ldquo;The capital of France is ___&rdquo;</p>
+              <svg viewBox="0 0 260 130" width="100%" aria-label="next token distribution">
+                <g font-size="12" fill="#1b2238" font-family="Inter">
+                  <rect x="70" y="12"  width="160" height="16" rx="4" fill="#5b54e6"/><text x="8" y="24">Paris</text><text x="236" y="24" fill="#515a77">0.83</text>
+                  <rect x="70" y="38"  width="36"  height="16" rx="4" fill="#9a95ef"/><text x="6" y="50">Lyon</text>
+                  <rect x="70" y="64"  width="24"  height="16" rx="4" fill="#bdb9f4"/><text x="2" y="76">Nice</text>
+                  <rect x="70" y="90"  width="14"  height="16" rx="4" fill="#d8d6f9"/><text x="0" y="102" font-size="10" fill="#8b93ad">&hellip;</text>
+                </g>
+              </svg>
+            </div>
+            <div class="col">
+              <p>Pick a token (the likely one, or sample), append it, and <strong>repeat</strong>.</p>
+              <p class="fragment">That loop — predict, append, predict — is how it writes essays, code, proofs.</p>
+              <p class="fragment muted small">The output layer is a <strong>softmax over the vocabulary</strong> — the standard classification head, with ~$10^5$ classes (one per token).</p>
+            </div>
+          </div>
+          <aside class="notes">Demystify generation: it's autoregressive next-token classification, run in a loop.
+          The "intelligence" is an emergent side-effect of being very good at this one objective. It's the same
+          softmax + cross-entropy as any classifier, just over vocabulary tokens. Sampling temperature
+          controls randomness/creativity.</aside>
+        </section>
+
+        <!-- ===================== SELF-SUPERVISED ===================== -->
+        <section>
+          <h2>Where do the labels come from?</h2>
+          <p>Next-token prediction is <strong>self-supervised</strong>: the text <em>is</em> its own label. For every position, the &ldquo;correct answer&rdquo; is simply the word that actually came next.</p>
+          <div class="box key"><span class="lbl">Why this is revolutionary</span>
+            <p class="small">No humans needed to label data. <strong>All the text on the internet</strong> becomes free training data — trillions of examples. This is what unlocked scale.</p></div>
+          <p class="fragment tc muted small">Ordinary supervised learning needs human labels. Self-supervised learning <em>manufactures</em> its labels from the data&rsquo;s own structure — so no labeling is needed.</p>
+          <aside class="notes">This is the conceptual key to the whole LLM era. Supervised learning's bottleneck was
+          always labeling. Self-supervision removes it: predicting hidden parts of the data from the rest
+          generates limitless labeled examples for free. That's why we could suddenly use ALL the text that
+          exists — it sits between the usual supervised and unsupervised modes.</aside>
+        </section>
+
+        <!-- ===================== TOKENIZATION ===================== -->
+        <section>
+          <h2>Step 1: tokenization</h2>
+          <p>Neural nets eat numbers, not letters. First, chop text into <strong>tokens</strong> (common words or word-pieces) and map each to an integer ID.</p>
+          <div class="tc" style="margin:.4em 0">
+            <span style="display:inline-block;padding:.3em .6em;margin:.15em;border-radius:8px;background:rgba(91,84,230,.14);color:#3a33b8;font-family:'JetBrains Mono',monospace">token</span><span style="display:inline-block;padding:.3em .6em;margin:.15em;border-radius:8px;background:rgba(15,184,166,.16);color:#0a8d80;font-family:'JetBrains Mono',monospace">ization</span><span style="display:inline-block;padding:.3em .6em;margin:.15em;border-radius:8px;background:rgba(240,136,62,.16);color:#c96a25;font-family:'JetBrains Mono',monospace"> is</span><span style="display:inline-block;padding:.3em .6em;margin:.15em;border-radius:8px;background:rgba(228,80,154,.14);color:#b83576;font-family:'JetBrains Mono',monospace"> fun</span>
+            <p class="cap">&rarr; e.g. IDs [ 1985, 1634, 374, 2523 ]</p>
+          </div>
+          <p class="fragment small">Subword schemes (BPE) keep common words whole and split rare ones — balancing vocabulary size against sequence length. Rough rule: <strong>1 token &asymp; 0.75 words</strong>.</p>
+          <aside class="notes">Tokens are why models "count letters" badly and why API pricing is per-token. BPE (byte-pair
+          encoding) learns a vocabulary of ~50–100k pieces by merging frequent character pairs. Subwords let
+          a fixed vocabulary represent any string, including code and rare names. The context window is
+          measured in tokens.</aside>
+        </section>
+
+        <!-- ===================== EMBEDDINGS ===================== -->
+        <section>
+          <h2>Step 2: embeddings — words become vectors</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 250 190" width="100%" aria-label="word embedding space">
+                <line x1="20" y1="170" x2="240" y2="170" stroke="#dfe3f2"/><line x1="20" y1="170" x2="20" y2="15" stroke="#dfe3f2"/>
+                <g font-size="12" font-family="Inter">
+                  <circle cx="70" cy="130" r="4" fill="#5b54e6"/><text x="40" y="125" fill="#3a33b8">man</text>
+                  <circle cx="150" cy="95" r="4" fill="#5b54e6"/><text x="158" y="92" fill="#3a33b8">king</text>
+                  <circle cx="95" cy="70" r="4" fill="#e4509a"/><text x="55" y="66" fill="#b83576">woman</text>
+                  <circle cx="175" cy="35" r="4" fill="#e4509a"/><text x="183" y="32" fill="#b83576">queen</text>
+                </g>
+                <g stroke="#0fb8a6" stroke-width="2" marker-end="url(#e1)" fill="none">
+                  <line x1="74" y1="127" x2="146" y2="98"/><line x1="98" y1="67" x2="171" y2="38"/>
+                </g>
+                <defs><marker id="e1" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto"><path d="M0,0 L5,3 L0,6 Z" fill="#0fb8a6"/></marker></defs>
+              </svg>
+            </div>
+            <div class="col">
+              <p>Each token ID maps to a learned vector in $\mathbb{R}^d$ ($d\sim$ thousands). <strong>Meaning becomes geometry.</strong></p>
+              <p class="fragment small">Similar words sit close; relationships become directions:</p>
+              <p class="fragment tc tiny"><span class="eqbox">king $-$ man $+$ woman $\approx$ queen</span></p>
+            </div>
+          </div>
+          <p class="fragment tc muted small">These vectors are learned during training, placing related meanings near each other in space.</p>
+          <aside class="notes">Embeddings turn discrete symbols into a continuous space where geometry encodes
+          semantics — the famous word2vec analogy. Crucially these are learned, not hand-set: the embedding
+          layer is the network discovering a good coordinate system for meaning.</aside>
+        </section>
+
+        <!-- ===================== ATTENTION IDEA ===================== -->
+        <section>
+          <h2>The key idea: attention</h2>
+          <p>To understand a word, look at the <em>relevant</em> other words — and weight them by relevance.</p>
+          <svg viewBox="0 0 640 110" width="92%" aria-label="attention weights">
+            <g font-family="Inter" font-size="17" text-anchor="middle" fill="#1b2238">
+              <text x="60"  y="90">The</text><text x="170" y="90">animal</text><text x="300" y="90">didn&rsquo;t</text><text x="420" y="90">cross</text><text x="530" y="90">because</text><text x="610" y="90">it</text>
+            </g>
+            <g stroke="#5b54e6" fill="none">
+              <path d="M610,70 C500,15 280,15 170,72" stroke-width="5" opacity="0.9"/>
+              <path d="M610,70 C560,30 470,30 420,72" stroke-width="2" opacity="0.5"/>
+              <path d="M610,70 C600,40 70,30 60,72" stroke-width="1.2" opacity="0.3"/>
+            </g>
+            <text x="320" y="14" text-anchor="middle" font-size="12" fill="#5b54e6">&ldquo;it&rdquo; attends most strongly to &ldquo;animal&rdquo;</text>
+          </svg>
+          <p class="fragment tc small">The model learns, for each word, <strong>how much to pull in</strong> from every other word. This is <em>self-attention</em>.</p>
+          <aside class="notes">The intuition before the math. "It" must resolve to "animal" not "cross" — attention
+          learns those links from data. The thickness = attention weight. This single mechanism solved the
+          long-range dependency problem that crippled earlier sequence models (RNNs/LSTMs), and it's fully
+          parallelizable, which is why it scaled.</aside>
+        </section>
+
+        <!-- ===================== QKV ===================== -->
+        <section>
+          <h2>Self-attention: query, key, value</h2>
+          <p>Every token emits three vectors, each a learned projection of its embedding:</p>
+          <div class="grid grid-3">
+            <div class="card"><h3 class="accent">Query $\mathbf{q}$</h3><p>&ldquo;What am I looking for?&rdquo;</p></div>
+            <div class="card"><h3 class="accent">Key $\mathbf{k}$</h3><p>&ldquo;What do I offer?&rdquo;</p></div>
+            <div class="card"><h3 class="accent">Value $\mathbf{v}$</h3><p>&ldquo;What I&rsquo;ll contribute if attended to.&rdquo;</p></div>
+          </div>
+          <p class="fragment small" style="margin-top:.4em">A token&rsquo;s query is compared (dot product) with every token&rsquo;s key. High match &rarr; high weight &rarr; pull in more of that token&rsquo;s value.</p>
+          <aside class="notes">The library analogy: your query is your search, each book has a key (title/topic),
+          and the value is its contents. You retrieve a blend weighted by how well each key matches your
+          query. Q, K, V are all linear projections of the input embeddings — learned, of course. This is the
+          heart of the transformer.</aside>
+        </section>
+
+        <!-- ===================== ADDED: WHERE QKV COME FROM ===================== -->
+        <section>
+          <h2>Where do Q, K, V come from?</h2>
+          <p>Stack the token embeddings as the rows of a matrix $X \in \mathbb{R}^{n\times d}$ ($n$ tokens, model width $d$). Each of Q, K, V is just a <strong>learned linear projection</strong> of that <em>same</em> input — mapping the width $d$ down to a head width $d_k$:</p>
+          <p class="tc" style="margin:.25em 0"><span class="eqbox big">$\displaystyle Q = X\,W_Q,\qquad K = X\,W_K,\qquad V = X\,W_V$</span></p>
+          <p class="tc tiny muted" style="margin:.1em 0 0">$d$: the embedding width carried through the whole network. &nbsp; $d_k$: the per-head width — pinned down when we add multi-head attention next.</p>
+          <div class="cols">
+            <div class="col tc">
+              <svg viewBox="0 0 310 200" width="300" aria-label="Q, K and V are projections of X">
+                <defs><marker id="qkv1" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8b93ad"/></marker></defs>
+                <g font-family="Space Grotesk" text-anchor="middle">
+                  <rect x="14" y="76" width="74" height="58" rx="9" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/>
+                  <text x="51" y="101" font-size="20" fill="#3a33b8">X</text>
+                  <text x="51" y="121" font-size="11" fill="#515a77">n × d</text>
+                  <rect x="214" y="12" width="86" height="44" rx="9" fill="rgba(91,84,230,.16)" stroke="#5b54e6" stroke-width="2"/><text x="257" y="31" font-size="15" fill="#3a33b8">Q</text><text x="257" y="46" font-size="9" fill="#515a77">n × d<tspan baseline-shift="sub" font-size="7">k</tspan></text>
+                  <rect x="214" y="80" width="86" height="44" rx="9" fill="rgba(15,184,166,.16)" stroke="#0fb8a6" stroke-width="2"/><text x="257" y="99" font-size="15" fill="#0a8d80">K</text><text x="257" y="114" font-size="9" fill="#515a77">n × d<tspan baseline-shift="sub" font-size="7">k</tspan></text>
+                  <rect x="214" y="150" width="86" height="44" rx="9" fill="rgba(240,136,62,.18)" stroke="#f0883e" stroke-width="2"/><text x="257" y="169" font-size="15" fill="#c96a25">V</text><text x="257" y="184" font-size="9" fill="#515a77">n × d<tspan baseline-shift="sub" font-size="7">k</tspan></text>
+                </g>
+                <g stroke="#8b93ad" stroke-width="2" fill="none" marker-end="url(#qkv1)">
+                  <path d="M88,96 C150,80 150,40 211,34"/>
+                  <path d="M88,103 C150,103 150,103 211,102"/>
+                  <path d="M88,114 C150,134 150,170 211,172"/>
+                </g>
+                <g font-family="JetBrains Mono" font-size="11" fill="#515a77" text-anchor="middle">
+                  <text x="150" y="52">×W<tspan baseline-shift="sub" font-size="8">Q</tspan></text>
+                  <text x="150" y="96">×W<tspan baseline-shift="sub" font-size="8">K</tspan></text>
+                  <text x="150" y="160">×W<tspan baseline-shift="sub" font-size="8">V</tspan></text>
+                </g>
+              </svg>
+            </div>
+            <div class="col small">
+              <p>$W_Q, W_K, W_V$ are weight matrices — <strong>parameters learned by backprop</strong>. Nothing here is hand-designed.</p>
+              <p class="fragment">Row $i$ of each is token $i$&rsquo;s query, key, and value — three different learned <em>views</em> of the very same token.</p>
+              <p class="fragment muted">&ldquo;<strong>Self</strong>&rdquo;-attention = all three come from one sequence. (Cross-attention takes $Q$ from one sequence, $K,V$ from another — identical math.)</p>
+            </div>
+          </div>
+          <aside class="notes">The step students find most mysterious is actually the simplest: Q, K, V are
+          three linear maps of the input embeddings. X has one row per token; multiplying by the learned W
+          matrices yields a query, key, and value vector for each token ($d_k$ is the per-head dimension).
+          Hammer "learned" — the network discovers what to use as queries/keys/values via gradient descent, like
+          every other weight. This slide bridges the QKV intuition and the attention formula.</aside>
+        </section>
+
+        <!-- ===================== ATTENTION FORMULA (overview) ===================== -->
+        <section>
+          <h2>Scaled dot-product attention</h2>
+          <p>Now combine them. With $Q, K, V$ as matrices, attention is <strong>two</strong> stages — first build the <strong>weights</strong> $A$, then form the <strong>output</strong>:</p>
+          <p class="tc" style="margin:.3em 0"><span class="eqbox big">$\displaystyle \begin{aligned} A\ &=\ \operatorname*{softmax}_{\text{keys}}\!\left(\frac{QK^\top}{\sqrt{d_k}}\right) \\[3pt] \mathrm{out}\ &=\ A\,V \end{aligned}$</span></p>
+          <svg viewBox="0 0 760 100" width="92%" aria-label="attention computation pipeline">
+            <defs><marker id="as1" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8b93ad"/></marker></defs>
+            <g font-family="Space Grotesk" font-weight="600" font-size="14" text-anchor="middle">
+              <rect x="5"   y="18" width="165" height="46" rx="10" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/><text x="87" y="40" fill="#3a33b8">Q K<tspan baseline-shift="super" font-size="9">T</tspan></text><text x="87" y="57" fill="#515a77" font-size="10" font-weight="400">n×n similarities</text>
+              <rect x="210" y="18" width="150" height="46" rx="10" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-width="2"/><text x="285" y="40" fill="#0a8d80">÷ √d<tspan baseline-shift="sub" font-size="9">k</tspan></text><text x="285" y="57" fill="#515a77" font-size="10" font-weight="400">scale</text>
+              <rect x="400" y="18" width="165" height="46" rx="10" fill="rgba(240,136,62,.14)" stroke="#f0883e" stroke-width="2"/><text x="482" y="40" fill="#c96a25">softmax</text><text x="482" y="57" fill="#515a77" font-size="10" font-weight="400">weights over keys</text>
+              <rect x="605" y="18" width="150" height="46" rx="10" fill="rgba(228,80,154,.12)" stroke="#e4509a" stroke-width="2"/><text x="680" y="40" fill="#b83576">× V</text><text x="680" y="57" fill="#515a77" font-size="10" font-weight="400">a representation</text>
+            </g>
+            <g stroke="#8b93ad" stroke-width="2" marker-end="url(#as1)" fill="none">
+              <line x1="172" y1="41" x2="206" y2="41"/><line x1="362" y1="41" x2="396" y2="41"/><line x1="567" y1="41" x2="601" y2="41"/>
+            </g>
+          </svg>
+          <p class="fragment tc muted small">$A$ is the $n\times n$ table of <strong>weights over keys</strong> (each row sums to 1); the output $A\,V$ is their blend of values — <strong>a vector per token, not a probability</strong>. The next-token softmax is a separate step, at the very end.</p>
+          <aside class="notes">The matrix-level overview, before the per-token detail on the next slide. Don't fear
+          the formula — it is softmax(QKᵀ/√d_k)·V: turn query–key similarities into weights, then use them to blend
+          values. Fully parallelizable, which is why it scaled. "Attention Is All You Need," Vaswani et al.,
+          2017 — the paper that started it all.</aside>
+        </section>
+
+        <!-- ===================== ATTENTION STEP BY STEP (detail) ===================== -->
+        <section>
+          <h2>Attention, step by step</h2>
+          <p>Unpack that formula token by token. Write $i$ for the <em>attending</em> token and $j$ for a token it reads — the same indices we&rsquo;ll reuse for masking and the cache:</p>
+          <div class="grid grid-2" style="margin-top:.3em">
+            <div class="card"><h3 class="accent">1 · Score</h3><p>$S = QK^\top$. Entry $S_{ij}=\mathbf{q}_i\!\cdot\!\mathbf{k}_j$ is a dot product — how well token $i$&rsquo;s query aligns with token $j$&rsquo;s key.</p></div>
+            <div class="card"><h3 class="accent">2 · Scale</h3><p>Divide by $\sqrt{d_k}$. Dot products grow with dimension; scaling keeps softmax out of its flat, vanishing-gradient regions.</p></div>
+            <div class="card"><h3 class="accent">3 · Normalize</h3><p>Softmax <em>each row, over the keys $j$</em> &rarr; weights $A_{ij}\ge 0$, $\sum_j A_{ij}=1$. This softmax runs over <strong>positions</strong> — not the vocabulary.</p></div>
+            <div class="card"><h3 class="accent">4 · Blend</h3><p>$\text{out}_i=\sum_j A_{ij}\,\mathbf{v}_j$ — a refined <strong>vector</strong> (width $d_k$) that feeds the next layer, <strong>not</strong> a token probability.</p></div>
+          </div>
+          <aside class="notes">Element-level view; it establishes the i/j convention reused on the masking and
+          KV-cache slides (i = attending/query token, j = the token being read). √d_k is variance normalization
+          (unit-variance q,k give dot products of variance ~d_k); softmax is row-wise so each token's weights sum
+          to 1; the A·V step is the actual information transfer. All differentiable → backprop trains W_Q, W_K,
+          W_V. That n×n score matrix is also the quadratic cost behind long-context expense and the KV cache.</aside>
+        </section>
+
+        <!-- ===================== MULTI-HEAD ===================== -->
+        <section>
+          <h2>Multi-head attention</h2>
+          <p>One attention is a single perspective. Run $h$ of them in parallel — like several specialists reading the sentence at once, each &ldquo;head&rdquo; focusing on a different kind of relationship.</p>
+          <div class="cols small">
+            <div class="col box def"><span class="lbl">Head A</span><p>tracks grammar (subject &harr; verb)</p></div>
+            <div class="col box def"><span class="lbl">Head B</span><p>tracks references (pronoun &harr; noun)</p></div>
+            <div class="col box def"><span class="lbl">Head C</span><p>tracks topic / next-word cues</p></div>
+          </div>
+          <div class="box key" style="margin-top:.45em"><span class="lbl">This is where $d_k$ comes from</span>
+            <p class="small">Each head projects the width-$d$ token down to $d_k = d/h$, attends in that smaller subspace, then the $h$ outputs are <strong>concatenated back to width $d$</strong> and mixed by a matrix $W_O$. So a block takes width $d$ in and returns width $d$ out — which is why blocks stack cleanly.</p></div>
+          <aside class="notes">One attention pattern isn't enough — language has many simultaneous relationship
+          types. This resolves the d → d_k question: with h heads we set d_k = d/h, so the h heads together cost
+          about the same as one full-width head, and concatenation restores width d. Heads (typically 8–128) learn
+          distinct, often interpretable patterns; the labels here are illustrative. Heads run fully in parallel →
+          GPU-friendly.</aside>
+        </section>
+
+        <!-- ===================== POSITIONAL ENCODING ===================== -->
+        <section>
+          <h2>One catch: order</h2>
+          <p>Attention treats the input as a <em>set</em> — it has no inherent sense of position. But &ldquo;dog bites man&rdquo; &ne; &ldquo;man bites dog&rdquo;!</p>
+          <div class="box key"><span class="lbl">Positional encoding</span>
+            <p class="small">Add position information to each token&rsquo;s embedding so the model knows <em>where</em> each token sits in the sequence.</p></div>
+          <p class="fragment tc muted small">With positions restored, attention can use both <em>what</em> a word is and <em>where</em> it is.</p>
+          <aside class="notes">A subtle but essential fix. Original transformers used fixed sinusoidal encodings;
+          modern LLMs use learned or rotary (RoPE) encodings. The point for students: attention is
+          permutation-invariant by default, so we must inject order explicitly. Don't go deep on RoPE unless
+          asked.</aside>
+        </section>
+
+        <!-- ===================== TRANSFORMER BLOCK ===================== -->
+        <section>
+          <h2>The transformer block</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 220 300" width="62%" aria-label="transformer block">
+                <g font-family="Space Grotesk" font-size="12" text-anchor="middle">
+                  <rect x="35" y="255" width="150" height="30" rx="7" fill="#eef1fb" stroke="#8b93ad" stroke-width="1.5"/><text x="110" y="274" fill="#515a77">input + positions</text>
+                  <rect x="35" y="195" width="150" height="34" rx="7" fill="rgba(91,84,230,.12)" stroke="#5b54e6" stroke-width="2"/><text x="110" y="216" fill="#3a33b8">multi-head attention</text>
+                  <rect x="35" y="120" width="150" height="34" rx="7" fill="rgba(15,184,166,.13)" stroke="#0fb8a6" stroke-width="2"/><text x="110" y="141" fill="#0a8d80">feed-forward (MLP)</text>
+                  <rect x="35" y="50"  width="150" height="30" rx="7" fill="#eef1fb" stroke="#8b93ad" stroke-width="1.5"/><text x="110" y="69" fill="#515a77">output</text>
+                </g>
+                <g stroke="#8b93ad" stroke-width="2" marker-end="url(#t1)" fill="none">
+                  <line x1="110" y1="255" x2="110" y2="231"/><line x1="110" y1="195" x2="110" y2="156"/><line x1="110" y1="120" x2="110" y2="82"/>
+                </g>
+                <!-- residual arrows -->
+                <g stroke="#f0883e" stroke-width="1.6" fill="none" stroke-dasharray="4 3" marker-end="url(#t2)">
+                  <path d="M30,250 C8,230 8,200 30,185"/><path d="M30,175 C8,155 8,125 30,110"/>
+                </g>
+                <text x="6" y="170" font-size="9" fill="#c96a25" transform="rotate(-90 6 170)">residual + norm</text>
+                <defs><marker id="t1" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto"><path d="M0,0 L5,3 L0,6 Z" fill="#8b93ad"/></marker>
+                  <marker id="t2" markerWidth="7" markerHeight="7" refX="4" refY="3" orient="auto"><path d="M0,0 L4,3 L0,6 Z" fill="#f0883e"/></marker></defs>
+              </svg>
+            </div>
+            <div class="col small">
+              <p><strong>1. Attention</strong> — tokens share information.</p>
+              <p><strong>2. Feed-forward MLP</strong> — each token is processed by an ordinary small network.</p>
+              <p class="fragment"><strong>Residual connections</strong> (add input back) + <strong>layer norm</strong> keep gradients healthy in a deep stack.</p>
+            </div>
+          </div>
+          <aside class="notes">The block = attention (mix across tokens) + a feed-forward MLP (process each token),
+          each wrapped in a residual + layer norm. Residuals fix vanishing gradients; layer norm stabilizes
+          training; the feed-forward part is an ordinary MLP. The block reuses every basic neural-net idea.</aside>
+        </section>
+
+        <!-- ===================== STACK / GPT ===================== -->
+        <section>
+          <h2>Stack the blocks &rarr; a large language model</h2>
+          <div class="cols">
+            <div class="col tc">
+              <svg viewBox="0 0 250 252" width="54%" aria-label="stacked transformer blocks, shapes preserved until the vocabulary softmax">
+                <g font-family="Space Grotesk" font-size="11" text-anchor="middle">
+                  <rect x="48" y="220" width="120" height="22" rx="6" fill="#eef1fb" stroke="#8b93ad"/><text x="108" y="235" fill="#515a77">tokens + pos</text>
+                  <rect x="48" y="178" width="120" height="30" rx="7" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="1.8"/><text x="108" y="197" fill="#3a33b8">block 1</text>
+                  <rect x="48" y="140" width="120" height="30" rx="7" fill="rgba(91,84,230,.13)" stroke="#5b54e6" stroke-width="1.8"/><text x="108" y="159" fill="#3a33b8">block 2</text>
+                  <text x="108" y="128" fill="#8b93ad" font-size="16">&#8942;</text>
+                  <rect x="48" y="82" width="120" height="30" rx="7" fill="rgba(91,84,230,.18)" stroke="#5b54e6" stroke-width="1.8"/><text x="108" y="101" fill="#3a33b8">block N</text>
+                  <rect x="48" y="44" width="120" height="28" rx="7" fill="rgba(15,184,166,.14)" stroke="#0fb8a6" stroke-width="1.8"/><text x="108" y="57" fill="#0a8d80">unembed</text><text x="108" y="67" fill="#515a77" font-size="8">d &rarr; |V|</text>
+                  <rect x="48" y="8" width="120" height="28" rx="7" fill="rgba(240,136,62,.16)" stroke="#f0883e" stroke-width="1.8"/><text x="108" y="21" fill="#c96a25">softmax over vocab</text><text x="108" y="31" fill="#515a77" font-size="8">&rarr; next token</text>
+                </g>
+                <text x="198" y="150" font-family="Inter" font-size="9" fill="#515a77" text-anchor="middle" transform="rotate(-90 198 150)">stays n × d</text>
+              </svg>
+            </div>
+            <div class="col small">
+              <p>Stack dozens to hundreds of identical blocks. Each maps $n\times d$ <strong>to $n\times d$</strong> — representation in, refined representation out.</p>
+              <p class="fragment">Only at the top does the last token&rsquo;s vector get <strong>unembedded</strong> ($d\to|V|$) and passed through the <em>one</em> <strong>softmax over the vocabulary</strong> — a different axis, different job from the attention softmax inside every block.</p>
+              <p class="fragment muted">&ldquo;GPT&rdquo; = <strong>G</strong>enerative <strong>P</strong>re-trained <strong>T</strong>ransformer. Modern models: $10^{10}$&ndash;$10^{12}$ parameters.</p>
+            </div>
+          </div>
+          <p class="fragment tc muted small" style="margin-top:.3em">The architecture is complete. Next: how it actually <em>generates</em> text — and the trick that keeps generation fast.</p>
+          <aside class="notes">The architecture is embarrassingly repetitive — the same block, over and over.
+          Scale comes from stacking (depth) and widening (embedding dim, heads) and training longer on more
+          data. GPT-style models are "decoder-only" and causal (each token only attends to earlier tokens,
+          via masking) so they can generate left-to-right. Parameter counts: GPT-3 was 175B in 2020.</aside>
+        </section>
+
+        <!-- ===================== ADDED: CAUSAL MASKING / GENERATION ===================== -->
+        <section>
+          <h2>Generating text: one token at a time</h2>
+          <p>The stack turns the sequence into a <strong>next-token distribution</strong>. To write text we sample a token, append it, and repeat — generation is <strong>autoregressive</strong>. For this to run left-to-right, each token may attend only to tokens at or before it: a <strong>causal mask</strong> sets the upper triangle of $QK^\top$ to $-\infty$ before the softmax.</p>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 240 175" width="92%" aria-label="causal attention mask, lower triangular">
+                <text x="138" y="12" text-anchor="middle" font-size="11" font-family="Inter" fill="#515a77">key j &rarr;</text>
+                <text x="13" y="92" text-anchor="middle" font-size="11" font-family="Inter" fill="#515a77" transform="rotate(-90 13 92)">query i &rarr;</text>
+                <polygon points="72,22 72,152 202,152" fill="rgba(91,84,230,.42)"/>
+                <polygon points="72,22 202,22 202,152" fill="rgba(139,147,173,.12)"/>
+                <g stroke="#ffffff" stroke-width="1.5">
+                  <line x1="98" y1="22" x2="98" y2="152"/><line x1="124" y1="22" x2="124" y2="152"/><line x1="150" y1="22" x2="150" y2="152"/><line x1="176" y1="22" x2="176" y2="152"/>
+                  <line x1="72" y1="48" x2="202" y2="48"/><line x1="72" y1="74" x2="202" y2="74"/><line x1="72" y1="100" x2="202" y2="100"/><line x1="72" y1="126" x2="202" y2="126"/>
+                </g>
+                <rect x="72" y="22" width="130" height="130" fill="none" stroke="#8b93ad" stroke-width="1.5"/>
+                <text x="86" y="126" font-size="10" font-family="Inter" fill="#3a33b8">attend</text>
+                <text x="86" y="139" font-size="9" font-family="Inter" fill="#3a33b8">j &le; i</text>
+                <text x="160" y="48" text-anchor="middle" font-size="10" font-family="Inter" fill="#8b93ad">masked</text>
+                <text x="160" y="60" text-anchor="middle" font-size="9" font-family="Inter" fill="#8b93ad">future</text>
+                <text x="160" y="72" text-anchor="middle" font-size="9" font-family="Inter" fill="#8b93ad">j &gt; i</text>
+              </svg>
+            </div>
+            <div class="col small">
+              <p>Concretely, query $q_i$ reads only keys $k_j$ with $j \le i$ — the lower triangle shown.</p>
+              <p class="fragment"><strong>Prefill:</strong> process the whole prompt in one parallel pass. <strong>Decode:</strong> emit one token per forward pass.</p>
+              <p class="fragment muted">Each decode step reruns the <em>entire</em> sequence through every layer — the waste the next slide removes.</p>
+            </div>
+          </div>
+          <aside class="notes">Sets up the KV cache. The causal mask makes left-to-right generation possible
+          and — crucially — is why a past token's representation never changes when new tokens are appended.
+          Prefill vs decode is standard serving vocabulary: prefill is compute-bound and parallel over the
+          prompt; decode is memory-bound and sequential, one token at a time. The naive decode loop recomputes
+          everything each step — that's what motivates the cache.</aside>
+        </section>
+
+        <!-- ===================== ADDED: KV CACHE ===================== -->
+        <section>
+          <h2>The KV cache</h2>
+          <p>Same indices as before — $q_i$ attends; $k_j, v_j$ with $j\le i$ are read. Whether a vector is worth caching comes down to how often it is read across the whole generation:</p>
+          <div class="cols">
+            <div class="col tc">
+              <svg viewBox="0 0 250 172" width="238" aria-label="one new query reads all cached keys and values">
+                <g font-family="Space Grotesk" text-anchor="middle">
+                  <rect x="74" y="6" width="100" height="26" rx="7" fill="rgba(228,80,154,.14)" stroke="#e4509a" stroke-width="1.5"/>
+                  <text x="124" y="24" font-size="12" fill="#b83576">q<tspan baseline-shift="sub" font-size="8">i</tspan> · used once</text>
+                </g>
+                <g stroke="#e4509a" stroke-width="1" opacity="0.45">
+                  <line x1="124" y1="32" x2="43" y2="66"/>
+                  <line x1="124" y1="32" x2="73" y2="66"/>
+                  <line x1="124" y1="32" x2="103" y2="66"/>
+                  <line x1="124" y1="32" x2="133" y2="66"/>
+                  <line x1="124" y1="32" x2="163" y2="66"/>
+                </g>
+                <g font-family="Space Grotesk" font-size="12" text-anchor="middle">
+                  <text x="16" y="85" fill="#3a33b8">K</text>
+                  <text x="16" y="123" fill="#0a8d80">V</text>
+                </g>
+                <g stroke-width="1.5">
+                  <rect x="30" y="68" width="26" height="26" rx="4" fill="rgba(91,84,230,.28)" stroke="#5b54e6"/>
+                  <rect x="60" y="68" width="26" height="26" rx="4" fill="rgba(91,84,230,.28)" stroke="#5b54e6"/>
+                  <rect x="90" y="68" width="26" height="26" rx="4" fill="rgba(91,84,230,.28)" stroke="#5b54e6"/>
+                  <rect x="120" y="68" width="26" height="26" rx="4" fill="rgba(91,84,230,.28)" stroke="#5b54e6"/>
+                  <rect x="150" y="68" width="26" height="26" rx="4" fill="rgba(91,84,230,.12)" stroke="#5b54e6" stroke-dasharray="4 2"/>
+                  <rect x="30" y="106" width="26" height="26" rx="4" fill="rgba(15,184,166,.26)" stroke="#0fb8a6"/>
+                  <rect x="60" y="106" width="26" height="26" rx="4" fill="rgba(15,184,166,.26)" stroke="#0fb8a6"/>
+                  <rect x="90" y="106" width="26" height="26" rx="4" fill="rgba(15,184,166,.26)" stroke="#0fb8a6"/>
+                  <rect x="120" y="106" width="26" height="26" rx="4" fill="rgba(15,184,166,.26)" stroke="#0fb8a6"/>
+                  <rect x="150" y="106" width="26" height="26" rx="4" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-dasharray="4 2"/>
+                </g>
+                <g font-family="Inter" font-size="9" text-anchor="middle">
+                  <text x="85" y="152" fill="#515a77">cached k<tspan baseline-shift="sub" font-size="7">j</tspan>, v<tspan baseline-shift="sub" font-size="7">j</tspan></text>
+                  <text x="163" y="164" fill="#c96a25">new k<tspan baseline-shift="sub" font-size="7">i</tspan>, v<tspan baseline-shift="sub" font-size="7">i</tspan></text>
+                </g>
+              </svg>
+            </div>
+            <div class="col">
+              <table>
+                <tr><th>vector</th><th>read by</th><th>cache?</th></tr>
+                <tr><td>$k_j,\,v_j$</td><td>every later query $q_i$ ($i\ge j$)</td><td><span style="color:#1f9d6b;font-weight:700">&#10003;</span></td></tr>
+                <tr><td>$q_i$</td><td>its own step only, then discarded</td><td><span style="color:#d8475a;font-weight:700">&#10007;</span></td></tr>
+              </table>
+              <p class="tiny muted tc" style="margin-top:.4em">Each $k_j,v_j$ is read by <em>every</em> later query; each $q_i$ is read <em>once</em>. Causal masking keeps the cached $k_j,v_j$ frozen, so reuse stays correct &mdash; that&rsquo;s why we cache K and V, never Q.</p>
+            </div>
+          </div>
+          <p class="tc small" style="margin-top:.15em">So each step computes <strong>one</strong> new query against the <strong>whole</strong> cached history &rarr; generation costs $O(n^2)$, not the $O(n^3)$ of recomputing every token.</p>
+          <aside class="notes">The asymmetry made explicit with indices (convention matches the step-by-step and
+          masking slides: i = current/attending token, j = an earlier token it reads). The newest token
+          contributes BOTH a query $q_i$ — used once to produce this step's output, then discarded — AND a
+          key/value $k_i,v_i$ that is appended to the cache and read by every future query. So each $k_j,v_j$ is
+          reused at every later step (i ≥ j) → cache it; each $q_i$ is single-use → nothing to cache. Stress the
+          subtlety the students asked about: masking is why the cached K/V stay valid (the past is frozen), not
+          the reason Q is excluded — Q is excluded because it is never read again. Net: one query × cached
+          history per step, O(n³) → O(n²).</aside>
+        </section>
+
+        <!-- ===================== ADDED: KV CACHE MEMORY ===================== -->
+        <section>
+          <h2>The price of the cache: memory</h2>
+          <p>Speed is bought with memory. The cache stores a key and a value vector for <em>every</em> layer, head, and past token:</p>
+          <p class="tc" style="margin:.3em 0"><span class="eqbox big">$\displaystyle \text{cache} \;\approx\; 2 \times n_{\text{layers}} \times n_{\text{tokens}} \times d_{\text{model}} \times \text{bytes} \times \text{batch}$</span></p>
+          <p class="small tc">The leading <strong>2</strong> is K and V. It grows <strong>linearly with context length and batch</strong> — at long context the cache, not the weights, often dominates GPU memory (gigabytes per sequence).</p>
+          <div class="grid grid-3" style="margin-top:.2em">
+            <div class="card"><h3 class="accent">MQA / GQA</h3><p>Share one or a few K/V heads across many query heads &rarr; cache shrinks by the head ratio. Standard in Llama &amp; Mistral.</p></div>
+            <div class="card"><h3 class="accent">Sliding window</h3><p>Keep only the last $w$ tokens&rsquo; K/V &rarr; cache size is bounded regardless of length.</p></div>
+            <div class="card"><h3 class="accent">PagedAttention</h3><p>Store the cache in non-contiguous pages, like OS virtual memory (vLLM) &rarr; little waste in batched serving.</p></div>
+          </div>
+          <aside class="notes">Closes the loop: the cache trades compute for memory, and that memory is now a
+          primary serving bottleneck. Worth computing live for a concrete model (layers × dims × tokens × 2 ×
+          bytes). The three mitigations are the architecture/systems responses: GQA (now near-universal) cuts the
+          number of K/V heads; sliding-window attention bounds the cache; PagedAttention (vLLM) fixes
+          fragmentation in batched serving. Natural springboard to "why long context is expensive."</aside>
+        </section>
+
+        <!-- ===================== PRETRAINING SCALE ===================== -->
+        <section>
+          <h2>Training an LLM: pretraining</h2>
+          <p>Run the standard training loop — forward pass, cross-entropy loss, backprop, Adam — on next-token prediction over a vast text corpus.</p>
+          <div class="grid grid-3">
+            <div class="card"><h3 class="accent">Data</h3><p>Trillions of tokens: web, books, code, papers.</p></div>
+            <div class="card"><h3 class="accent">Compute</h3><p>Thousands of GPUs for weeks&ndash;months; millions of dollars.</p></div>
+            <div class="card"><h3 class="accent">Result</h3><p>A &ldquo;base model&rdquo; with broad knowledge &amp; language skill.</p></div>
+          </div>
+          <p class="fragment tc small muted" style="margin-top:.4em">Nothing in the algorithm is new — only the <strong>scale</strong>. That&rsquo;s the headline of the last five years.</p>
+          <aside class="notes">Hammer the punchline: it's the same standard training loop. What changed is scale —
+          data, parameters, compute — plus engineering (distributed training across thousands of GPUs,
+          low-precision math). The base model is a knowledgeable but raw "autocomplete"; it isn't yet a helpful
+          assistant (that's post-training, two slides on).</aside>
+        </section>
+
+        <!-- ===================== SCALING LAWS / EMERGENCE ===================== -->
+        <section>
+          <h2>Scaling laws &amp; emergence</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 260 180" width="100%" aria-label="scaling law curve">
+                <line x1="35" y1="150" x2="250" y2="150" stroke="#8b93ad" stroke-width="1.4"/>
+                <line x1="35" y1="150" x2="35" y2="15" stroke="#8b93ad" stroke-width="1.4"/>
+                <path d="M45,40 C90,90 150,128 245,140" fill="none" stroke="#5b54e6" stroke-width="3"/>
+                <text x="145" y="172" text-anchor="middle" font-size="11" fill="#515a77">compute / data / params (log) →</text>
+                <text x="22" y="90" text-anchor="middle" font-size="11" fill="#515a77" transform="rotate(-90 22 90)">loss</text>
+              </svg>
+            </div>
+            <div class="col small">
+              <p>Empirically, loss falls <strong>predictably</strong> as you scale model size, data, and compute together (a power law).</p>
+              <p class="fragment"><strong>Emergent abilities</strong>: some skills (arithmetic, reasoning, translation) appear rather suddenly past a scale threshold.</p>
+            </div>
+          </div>
+          <aside class="notes">Scaling laws (Kaplan 2020; Chinchilla 2022) let labs predict performance before
+          training — a major reason for the investment race. "Emergence" is debated (partly a metric
+          artifact), but the practical observation holds: bigger models acquire qualitatively new capabilities.
+          Caveat students should hear: scaling has costs and is showing diminishing returns, driving interest
+          in efficiency and the reasoning approaches we'll see shortly.</aside>
+        </section>
+
+        <!-- ===================== IN-CONTEXT LEARNING ===================== -->
+        <section>
+          <h2>In-context learning &amp; prompting</h2>
+          <p>A trained LLM can learn a task <em>from the prompt alone</em> — no weight updates — just by being shown examples:</p>
+          <pre><code class="language-text" data-trim data-noescape>
+Translate English to French:
+sea otter  =>  loutre de mer
+cheese     =>  fromage
+peppermint =>            # the model continues: menthe poivrée
+          </code></pre>
+          <p class="fragment small">This is <strong>few-shot prompting</strong>. The model infers the pattern at inference time — a surprising, emergent behavior.</p>
+          <aside class="notes">A genuinely surprising property: the model adapts to a new task purely from
+          context, with frozen weights. This is NOT training — no gradients, no weight updates. It's why "prompt
+          engineering" is a skill. Zero-shot (just ask), few-shot (show examples), and chain-of-thought
+          ("think step by step") are the main levers. Sets up reasoning models later.</aside>
+        </section>
+
+        <!-- ===================== POST TRAINING / RLHF ===================== -->
+        <section>
+          <h2>From base model to assistant: post-training</h2>
+          <svg viewBox="0 0 760 90" width="92%" aria-label="post-training pipeline">
+            <defs><marker id="p1" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8b93ad"/></marker></defs>
+            <g font-family="Space Grotesk" font-weight="600" font-size="13" text-anchor="middle">
+              <rect x="5"   y="25" width="160" height="42" rx="10" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/><text x="85"  y="44" fill="#3a33b8">1. Pretrain</text><text x="85" y="60" fill="#515a77" font-size="10" font-weight="400">predict next token</text>
+              <rect x="210" y="25" width="180" height="42" rx="10" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-width="2"/><text x="300" y="44" fill="#0a8d80">2. Instruction tune</text><text x="300" y="60" fill="#515a77" font-size="10" font-weight="400">follow human examples</text>
+              <rect x="435" y="25" width="200" height="42" rx="10" fill="rgba(240,136,62,.14)" stroke="#f0883e" stroke-width="2"/><text x="535" y="44" fill="#c96a25">3. RLHF / alignment</text><text x="535" y="60" fill="#515a77" font-size="10" font-weight="400">learn from preferences</text>
+              <rect x="680" y="25" width="75" height="42" rx="10" fill="rgba(228,80,154,.12)" stroke="#e4509a" stroke-width="2"/><text x="717" y="49" fill="#b83576">Assistant</text>
+            </g>
+            <g stroke="#8b93ad" stroke-width="2" marker-end="url(#p1)" fill="none">
+              <line x1="167" y1="46" x2="206" y2="46"/><line x1="392" y1="46" x2="431" y2="46"/><line x1="637" y1="46" x2="676" y2="46"/>
+            </g>
+          </svg>
+          <p class="fragment small" style="margin-top:.5em"><strong>RLHF</strong> (reinforcement learning from human feedback): humans rank model outputs; a reward model learns their preferences; the LLM is fine-tuned to score well — making it helpful, honest, and harmless.</p>
+          <aside class="notes">This is why ChatGPT felt like a leap over raw GPT-3. Step 2 (SFT) teaches the format
+          of being a helpful assistant; step 3 (RLHF, or newer variants like DPO/RLAIF) aligns it with human
+          preferences and safety norms. Reinforcement learning shows up here — learning from rewards
+          (preferences), not labeled answers. Alignment is an active research area.</aside>
+        </section>
+
+        <!-- ===================== LIMITATIONS ===================== -->
+        <section>
+          <h2>Why do they make things up?</h2>
+          <p>An LLM is trained to produce <em>plausible</em> text — not <em>true</em> text. When it doesn&rsquo;t know, it generates a fluent, confident guess. We call this <strong>hallucination</strong>.</p>
+          <div class="grid grid-2">
+            <div class="card"><h3 class="amber" style="color:#d8475a">No ground truth</h3><p>It models word likelihood, not a database of facts.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Knowledge cutoff</h3><p>It only knows its training data — frozen in time.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Weak at exact computation</h3><p>Arithmetic, counting, precise recall are unreliable.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Sensitive to prompt</h3><p>Phrasing can change the answer.</p></div>
+          </div>
+          <p class="fragment tc accent small" style="margin-top:.3em">Many of these are fixed by giving the model <strong>tools</strong> and <strong>external knowledge</strong> &rarr; agents.</p>
+          <aside class="notes">Crucial calibration for students who'll use these tools in research. Hallucination
+          is intrinsic to the objective, not a bug to be fully patched. Mitigations: retrieval (RAG), tool
+          use (calculators, code), citations, and verification. The natural pivot: don't make the model know
+          everything — let it look things up and use tools. That's the agent paradigm.</aside>
+        </section>
+
+        <!-- ===================== AGENTS DIVIDER ===================== -->
+        <section class="divider">
+          <div class="num">Part II</div>
+          <h2 class="plain">From models to agents</h2>
+          <p class="tc muted">A model <em>answers</em>. An agent <em>acts</em>.</p>
+          <aside class="notes">Shift to agents. One-line framing: a chatbot maps text→text; an agent uses an
+          LLM as a reasoning engine in a loop that observes, decides, and takes actions in the world (search,
+          code, APIs). This is the dominant frontier of applied AI in 2025–26.</aside>
+        </section>
+
+        <!-- ===================== AGENT LOOP ===================== -->
+        <section>
+          <h2>What is an AI agent?</h2>
+          <div class="cols">
+            <div class="col">
+              <svg viewBox="0 0 230 210" width="100%" aria-label="agent loop">
+                <circle cx="115" cy="100" r="42" fill="rgba(91,84,230,.12)" stroke="#5b54e6" stroke-width="2.5"/>
+                <text x="115" y="96" text-anchor="middle" font-size="14" font-family="Space Grotesk" fill="#3a33b8">LLM</text>
+                <text x="115" y="114" text-anchor="middle" font-size="10" fill="#515a77">(the brain)</text>
+                <g font-family="Space Grotesk" font-size="11" text-anchor="middle">
+                  <rect x="150" y="10" width="75" height="30" rx="7" fill="rgba(15,184,166,.13)" stroke="#0fb8a6" stroke-width="1.8"/><text x="187" y="29" fill="#0a8d80">think</text>
+                  <rect x="160" y="160" width="70" height="30" rx="7" fill="rgba(240,136,62,.14)" stroke="#f0883e" stroke-width="1.8"/><text x="195" y="179" fill="#c96a25">act (tool)</text>
+                  <rect x="2" y="160" width="95" height="30" rx="7" fill="rgba(228,80,154,.12)" stroke="#e4509a" stroke-width="1.8"/><text x="49" y="179" fill="#b83576">observe</text>
+                </g>
+                <g stroke="#8b93ad" stroke-width="2" fill="none" marker-end="url(#g1)">
+                  <path d="M150,80 C175,55 185,48 187,42"/><path d="M180,135 C190,148 193,152 195,158"/>
+                  <path d="M100,140 C80,150 65,155 55,158"/><path d="M50,158 C40,130 60,115 78,108"/>
+                </g>
+                <defs><marker id="g1" markerWidth="8" markerHeight="8" refX="5" refY="3" orient="auto"><path d="M0,0 L5,3 L0,6 Z" fill="#8b93ad"/></marker></defs>
+              </svg>
+            </div>
+            <div class="col">
+              <p>An agent puts the LLM in a <strong>loop</strong>: reason about a goal, take an action, observe the result, repeat — until the task is done.</p>
+              <p class="fragment muted small">The LLM is the reasoning engine; tools give it hands.</p>
+            </div>
+          </div>
+          <aside class="notes">The defining shift: from a single forward pass producing an answer, to an
+          iterative loop that interacts with an environment. The LLM decides what to do next based on what it
+          has observed. This is the reinforcement-learning agent mindset — perceive, decide,
+          act — but driven by a language model's reasoning.</aside>
+        </section>
+
+        <!-- ===================== TOOL USE ===================== -->
+        <section>
+          <h2>Tool use / function calling</h2>
+          <p>Give the model a menu of tools. It decides when to call one, emits a structured call, and reads back the result.</p>
+          <div class="grid grid-3">
+            <div class="card"><h3 class="accent">Search</h3><p>Look up current or factual info → fights hallucination.</p></div>
+            <div class="card"><h3 class="accent">Code / calculator</h3><p>Run real computation → fixes weak arithmetic.</p></div>
+            <div class="card"><h3 class="accent">APIs &amp; actions</h3><p>Query databases, send email, control software.</p></div>
+          </div>
+          <p class="fragment tc small muted" style="margin-top:.4em">The model doesn&rsquo;t need to <em>know</em> everything — it needs to know <em>how to find out</em>.</p>
+          <aside class="notes">Tool use is the practical superpower. Instead of trusting the model's memory, it
+          delegates to reliable systems. This is how an LLM that "can't do math" solves equations (it writes
+          and runs code) and how it answers about today's news (it searches). Function calling = the model
+          outputs JSON the surrounding program executes, then feeds the result back into the context.</aside>
+        </section>
+
+        <!-- ===================== REACT ===================== -->
+        <section>
+          <h2>The ReAct pattern: reason + act</h2>
+          <p>Interleave <strong>thoughts</strong>, <strong>actions</strong>, and <strong>observations</strong> in a loop:</p>
+          <pre><code class="language-text" data-trim data-noescape>
+Goal: How many WashU REU students fit in the physics auditorium?
+
+Thought:  I need the auditorium's capacity.
+Action:   search("WashU physics auditorium seating capacity")
+Observation: "Crow Hall 201 seats 120."
+Thought:  The REU cohort is 25, so they fit easily.
+Answer:   Yes — 25 students fit comfortably in a 120-seat room.
+          </code></pre>
+          <p class="fragment tc small muted">Reasoning guides which action to take; observations ground the next thought.</p>
+          <aside class="notes">ReAct (Yao et al., 2022) is the backbone pattern for most agents. The explicit
+          "Thought" steps are chain-of-thought reasoning; the "Action/Observation" steps ground it in reality.
+          This loop continues until the agent decides it has the answer. It's how Claude Code, deep-research
+          tools, and most production agents operate under the hood.</aside>
+        </section>
+
+        <!-- ===================== RAG ===================== -->
+        <section>
+          <h2>Retrieval-augmented generation (RAG)</h2>
+          <svg viewBox="0 0 720 100" width="92%" aria-label="RAG pipeline">
+            <defs><marker id="r1" markerWidth="9" markerHeight="9" refX="6" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 Z" fill="#8b93ad"/></marker></defs>
+            <g font-family="Space Grotesk" font-weight="600" font-size="13" text-anchor="middle">
+              <rect x="5"   y="30" width="110" height="40" rx="9" fill="rgba(91,84,230,.10)" stroke="#5b54e6" stroke-width="2"/><text x="60"  y="54" fill="#3a33b8">question</text>
+              <rect x="165" y="30" width="130" height="40" rx="9" fill="rgba(15,184,166,.12)" stroke="#0fb8a6" stroke-width="2"/><text x="230" y="54" fill="#0a8d80">retrieve docs</text>
+              <rect x="345" y="30" width="150" height="40" rx="9" fill="rgba(240,136,62,.14)" stroke="#f0883e" stroke-width="2"/><text x="420" y="49" fill="#c96a25">LLM reads</text><text x="420" y="63" fill="#515a77" font-size="9" font-weight="400">question + docs</text>
+              <rect x="545" y="30" width="170" height="40" rx="9" fill="rgba(228,80,154,.12)" stroke="#e4509a" stroke-width="2"/><text x="630" y="49" fill="#b83576">grounded answer</text><text x="630" y="63" fill="#515a77" font-size="9" font-weight="400">with citations</text>
+            </g>
+            <g stroke="#8b93ad" stroke-width="2" marker-end="url(#r1)" fill="none">
+              <line x1="117" y1="50" x2="161" y2="50"/><line x1="297" y1="50" x2="341" y2="50"/><line x1="497" y1="50" x2="541" y2="50"/>
+            </g>
+          </svg>
+          <p class="fragment small" style="margin-top:.5em">Fetch relevant documents (from your files, a database, the web) and put them <em>in the prompt</em>, so the model answers from real sources — with citations, and up-to-date.</p>
+          <aside class="notes">RAG is the most common enterprise pattern: it grounds the model in YOUR data
+          (company docs, a research corpus) and current information, reducing hallucination and enabling
+          citations. Mechanism: embed documents (the same embedding idea as the model's own tokens), find the
+          closest ones to the query by vector similarity, stuff them into the context.</aside>
+        </section>
+
+        <!-- ===================== REASONING MODELS ===================== -->
+        <section>
+          <h2>Frontier: reasoning models</h2>
+          <p>Train models to produce a long internal <strong>chain of thought</strong> before answering — and spend more compute <em>at inference time</em> on harder problems.</p>
+          <div class="cols small">
+            <div class="col box def"><span class="lbl">Idea</span><p>&ldquo;Think longer&rdquo; for math, code, and logic — like showing your work on an exam.</p></div>
+            <div class="col box key"><span class="lbl">Test-time compute</span><p>A new scaling axis: better answers by reasoning more, not just by training bigger.</p></div>
+          </div>
+          <p class="fragment muted small tc">Examples (2024&ndash;25): OpenAI o-series, DeepSeek-R1, Claude &amp; Gemini &ldquo;thinking&rdquo; modes.</p>
+          <aside class="notes">A major 2024–25 shift. Instead of answering instantly, the model generates extended
+          reasoning (trained partly via RL on verifiable problems). This dramatically improved math/coding/
+          science benchmarks and opened "test-time compute" as a scaling lever distinct from model size.
+          Connect to in-context CoT — reasoning models internalize and extend that behavior.</aside>
+        </section>
+
+        <!-- ===================== MULTIMODAL ===================== -->
+        <section>
+          <h2>Frontier: multimodal models</h2>
+          <p>The same transformer recipe works on <em>any</em> sequence of tokens — not just text.</p>
+          <div class="grid grid-3">
+            <div class="card"><h3 class="accent">Vision</h3><p>Tokenize image patches → describe images, read diagrams, analyze plots.</p></div>
+            <div class="card"><h3 class="accent">Audio</h3><p>Speech in and out → real-time voice assistants.</p></div>
+            <div class="card"><h3 class="accent">Generation</h3><p>Images &amp; video from text (diffusion + transformers).</p></div>
+          </div>
+          <p class="fragment tc small muted" style="margin-top:.4em">One architecture, many modalities — text, images, audio, video, even actions.</p>
+          <aside class="notes">The universality of "tokens + transformer" is striking: chop anything into tokens
+          and the machinery applies. Modern frontier models (GPT-4o, Gemini, Claude) are natively multimodal.
+          Image/video generation uses related ideas (diffusion models, often with transformer backbones).
+          Don't go deep on diffusion unless asked — the point is the recipe generalizes.</aside>
+        </section>
+
+        <!-- ===================== APPLICATIONS ===================== -->
+        <section>
+          <h2>Cutting-edge applications</h2>
+          <div class="grid grid-2">
+            <div class="card"><h3 class="accent">Coding agents</h3><p>Tools like Claude Code, Copilot &amp; Cursor write, run, and debug software autonomously.</p></div>
+            <div class="card"><h3 class="accent">Science</h3><p><strong>AlphaFold</strong> predicts protein structures; AI accelerates materials, fusion, and drug discovery.</p></div>
+            <div class="card"><h3 class="accent">Research assistants</h3><p>Deep-research agents read hundreds of sources and synthesize cited reports.</p></div>
+            <div class="card"><h3 class="accent">Robotics</h3><p>Vision-language-action models let robots follow natural-language instructions.</p></div>
+          </div>
+          <aside class="notes">Ground the hype in concrete wins relevant to a physics REU. AlphaFold is the
+          flagship science result (solving a 50-year grand challenge). Coding agents are reshaping software
+          and are something students can use this summer. AI-for-science (weather: GraphCast; materials:
+          GNoME; plasma control for fusion) is especially relevant to a physics department. Encourage them to
+          try these tools on their REU projects.</aside>
+        </section>
+
+        <!-- ===================== NOBEL ===================== -->
+        <section>
+          <h2>AI comes home to physics</h2>
+          <div class="cols">
+            <div class="col box key"><span class="lbl">2024 Nobel Prize in Physics</span>
+              <p class="small"><strong>John Hopfield &amp; Geoffrey Hinton</strong> — &ldquo;for foundational discoveries and inventions that enable machine learning with artificial neural networks.&rdquo;</p></div>
+            <div class="col box def"><span class="lbl">2024 Nobel Prize in Chemistry</span>
+              <p class="small"><strong>Baker, Hassabis &amp; Jumper</strong> — protein structure prediction (<strong>AlphaFold</strong>) and design.</p></div>
+          </div>
+          <p class="fragment tc" style="margin-top:.4em">The tools you learned this week were honored with <strong>two Nobel Prizes in one year</strong> — and the physics of energy-based models runs right through them.</p>
+          <aside class="notes">A perfect closing hook for a physics audience. Hopfield networks and Boltzmann
+          machines (Hinton) are literally statistical-physics models (energy functions, spin glasses) — the
+          field's roots are in physics. Two 2024 Nobels recognized neural networks and their scientific
+          application. This isn't a side-show to physics; it grew out of it and now feeds back into it.</aside>
+        </section>
+
+        <!-- ===================== RISKS ===================== -->
+        <section>
+          <h2>Use responsibly: risks &amp; limits</h2>
+          <div class="grid grid-2">
+            <div class="card"><h3 class="amber" style="color:#d8475a">Hallucination</h3><p>Confident, fluent, and sometimes wrong. <strong>Verify</strong> anything that matters.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Bias</h3><p>Models inherit biases in their training data.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Cost &amp; environment</h3><p>Training and serving consume vast energy &amp; compute.</p></div>
+            <div class="card"><h3 class="amber" style="color:#d8475a">Misuse &amp; alignment</h3><p>Powerful, autonomous agents raise real safety questions.</p></div>
+          </div>
+          <p class="fragment tc accent small" style="margin-top:.3em">As scientists: treat AI as a powerful, fallible instrument — keep a human in the loop.</p>
+          <aside class="notes">End the technical content with sober calibration. For researchers the key habit is
+          verification — never cite a fact or trust a calculation an LLM produced without checking. Bias,
+          energy cost, and the alignment of increasingly autonomous agents are open problems the field (and
+          this generation of students) will work on. Responsible use is part of doing good science.</aside>
+        </section>
+
+        <!-- ===================== BIG PICTURE RECAP ===================== -->
+        <section>
+          <h2>The big picture</h2>
+          <ul>
+            <li class="fragment">A language model just <strong>predicts the next token</strong> — trained self-supervised on enormous text.</li>
+            <li class="fragment">The <strong>transformer</strong> uses <strong>attention</strong> so every token can draw on every other.</li>
+            <li class="fragment"><strong>Scale</strong> (data + parameters + compute), plus alignment, turns this into broad capability.</li>
+            <li class="fragment">Wrap the model in a <strong>loop with tools</strong> &rarr; an <strong>agent</strong> that acts, not just answers.</li>
+          </ul>
+          <p class="fragment tc big accent" style="margin-top:.3em">Under the hood it&rsquo;s still one recipe:<br><span class="pill">model</span> <span class="pill teal">loss</span> <span class="pill amber">optimizer</span> &mdash; just scaled up.</p>
+          <aside class="notes">Land the through-line: an LLM is a neural network (model) trained to predict the
+          next token (loss) by gradient descent (optimizer), at enormous scale on the transformer architecture;
+          an agent puts that model in an action loop. "Model + loss + optimizer, the rest is scale and clever
+          architecture" is the mental model to leave them with.</aside>
+        </section>
+
+        <!-- ===================== RESOURCES ===================== -->
+        <section>
+          <h2>Where to go next</h2>
+          <div class="grid grid-2">
+            <div class="card"><h3 class="accent">Learn by doing</h3><p>Andrej Karpathy&rsquo;s &ldquo;Zero to Hero&rdquo; — build a neural net &amp; a GPT from scratch.</p></div>
+            <div class="card"><h3 class="accent">Foundations</h3><p>3Blue1Brown&rsquo;s neural-network &amp; transformer videos; <em>fast.ai</em>; <em>d2l.ai</em>.</p></div>
+            <div class="card"><h3 class="accent">Tools to try</h3><p>PyTorch + Jupyter Notebook. Hugging Face for pretrained models.</p></div>
+            <div class="card"><h3 class="accent">For your research</h3><p>Use a coding/research agent on your REU project — then <em>verify</em> its work.</p></div>
+          </div>
+          <aside class="notes">Actionable next steps. Karpathy's videos are the best hands-on bridge from these
+          slides to real code. Encourage them to fine-tune a small model or use an API this summer. Strongly
+          encourage using AI tools on their projects — with the verification discipline from the previous
+          slide. Offer to point them to specific resources for their subfield.</aside>
+        </section>
+
+        <!-- ===================== END ===================== -->
+        <section class="title-slide" data-state="notitlefooter">
+          <div class="kicker">WashU REU AI Bootcamp</div>
+          <h1>Thank you!</h1>
+          <div class="title-rule"></div>
+          <div class="byline">
+            <p class="name">Questions &amp; discussion</p>
+            <!-- <p class="faint">Alex Chen &middot; Department of Physics</p> -->
+          </div>
+          <aside class="notes">Thank them, open the floor. Possible discussion seeds: where might AI help or
+          mislead in their specific REU project? what can't these models do? Invite them to office hours to
+          talk applications in their subfield.</aside>
+        </section>
+
+      </div>
+    </div>
+
+    <div class="footer">AI Bootcamp &nbsp;&middot;&nbsp; <b>Lecture 7</b> &nbsp;&middot;&nbsp; Large Language Models &amp; Agents</div>
+
+    <script src="../dist/reveal.js"></script>
+    <script src="../plugin/math/math.js"></script>
+    <script src="../plugin/notes/notes.js"></script>
+    <script src="../plugin/markdown/markdown.js"></script>
+    <script src="../plugin/highlight/highlight.js"></script>
+    <script>
+      Reveal.initialize({
+        width: 1280, height: 720, margin: 0.04, center: true, hash: true,
+        transition: "fade", slideNumber: "c/t",
+        plugins: [ RevealMarkdown, RevealHighlight, RevealNotes, RevealMath ],
+        math: {
+          mathjax: 'https://cdn.jsdelivr.net/gh/mathjax/mathjax@2.7.8/MathJax.js',
+          config: 'TeX-AMS_HTML-full',
+          TeX: { Macros: { RR: "{\\bf R}" } }
+        }
+      });
+      Reveal.on('slidechanged', e => {
+        const hide = e.currentSlide.getAttribute('data-state') === 'notitlefooter';
+        document.querySelector('.footer').style.display = hide ? 'none' : 'block';
+      });
+      Reveal.on('ready', e => {
+        const hide = e.currentSlide.getAttribute('data-state') === 'notitlefooter';
+        document.querySelector('.footer').style.display = hide ? 'none' : 'block';
+      });
+    </script>
+  </body>
+</html>
